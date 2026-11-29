@@ -21,6 +21,16 @@ deploy/compose/mosquitto/certs/
 services/extended-api/node_modules/
 services/extended-api/dist/
 
+# plugins/grafana-app build artifacts
+plugins/grafana-app/node_modules/
+plugins/grafana-app/dist/
+plugins/grafana-app/.eslintcache
+
+# browser E2E test artifacts
+tests/e2e/node_modules/
+tests/e2e/screenshots/
+tests/e2e/test-results/
+
 __pycache__/
 *.pyc
 

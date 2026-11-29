@@ -42,6 +42,8 @@ ALLOWED_INLINE_PATTERNS = [
     re.compile(r"ertis-opentwins-app", re.IGNORECASE),
     re.compile(r"\[OpenTwins\]\(https://github\.com/ertis-research/opentwins\)", re.IGNORECASE),
     re.compile(r"https://github\.com/ertis-research/opentwins", re.IGNORECASE),
+    re.compile(r"https://github\.com/ertis-research/grafana-app-opentwins", re.IGNORECASE),
+    re.compile(r"ertis-research/grafana-app-opentwins", re.IGNORECASE),
 ]
 
 # Files allowed to mention OpenTwins for legal, migration, ADR, or plugin-rebrand reasons.
@@ -54,6 +56,11 @@ ALLOWED_OPENTWINS_EXACT = {
     "docs/notes-rebrand-plugins.md",
     "docs/arm64-audit.md",
     "docs/notes-mongodb-arm64.md",
+    "plugins/grafana-app/LICENSE",
+    "plugins/grafana-app/README.md",
+    "plugins/grafana-app/src/README.md",
+    "plugins/grafana-app/src/plugin.json",
+    "plugins/grafana-app/package.json",
 }
 
 ALLOWED_OPENTWINS_PREFIXES = (

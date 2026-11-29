@@ -1,40 +1,53 @@
-# syntax=docker/dockerfile:1
+# OpenEgiz Plugin Bundle init container (issue #72, ADR-0005).
+#
+# Delivers the two Grafana plugins (`ertis-opentwins-app` built from first-party
+# monorepo TypeScript/React source in plugins/grafana-app/, and
+# `ertis-unity-panel` from vendor/grafana-plugins/ertis-unity-panel.zip) into
+# the Grafana plugins volume: the entrypoint installs both into PLUGINS_DIR and
+# exits 0. Compose and Helm run it as a one-shot init container; no plugin bytes
+# are downloaded at deploy time.
+#
+# Multi-arch: the frontend webpack build produces platform-independent static
+# assets on $BUILDPLATFORM (fast, no QEMU emulation needed for Node/webpack),
+# and the final busybox runtime stage builds natively for linux/amd64 and
+# linux/arm64 (`docker buildx build --platform linux/amd64,linux/arm64`).
 
-# OpenEgiz Plugin Bundle init container (issue #38, ADR 0002).
-#
-# Delivers the two rebranded Grafana plugins (`ertis-opentwins-app`,
-# `ertis-unity-panel`) to the Grafana plugins volume: the entrypoint copies the
-# bundle into PLUGINS_DIR and exits 0. Compose and Helm run it as a one-shot
-# init container; no plugin bytes are downloaded at deploy time.
-#
-# The builder stage is the single source of truth for plugin content:
-# vendor/grafana-plugins/patch-branding.py re-patches the vendored upstream
-# archives and --check verifies that the zips committed to the repository
-# reproduce exactly (and that every pinned SRI digest matches its chunk), so a
-# build fails on any drift between upstream sources, patch output and the
-# shipped archives.
-#
-# Multi-arch: both base images publish linux/amd64 and linux/arm64 manifests,
-# and nothing in either stage is architecture-specific; build with
-# `docker buildx build --platform linux/amd64,linux/arm64`.
-
-FROM docker.io/library/python:3.12-alpine AS patcher
+FROM --platform=$BUILDPLATFORM docker.io/library/node:22.23.5-alpine AS builder
 WORKDIR /src
-# plugin sources: upstream archives, patcher, and the logo it embeds
-COPY vendor/grafana-plugins vendor/grafana-plugins
-COPY openegiz_logo_dark.svg .
-# Fails the build on reproducibility or SRI drift; leaves the verified zips
-# in vendor/grafana-plugins/.
-RUN python3 vendor/grafana-plugins/patch-branding.py --check
+COPY plugins/grafana-app/package.json plugins/grafana-app/package-lock.json ./
+RUN npm ci --no-audit --no-fund
+COPY plugins/grafana-app/ ./
+RUN npm run typecheck && npm run build && node -e ' \
+  const fs = require("node:fs"), crypto = require("node:crypto"), path = require("node:path"); \
+  const dist = path.resolve("dist"); \
+  const meta = JSON.parse(fs.readFileSync(path.join(dist, "plugin.json"), "utf8")); \
+  if (meta.id !== "ertis-opentwins-app" || meta.name !== "OpenEgiz" || meta.info?.author?.name !== "ERTIS") process.exit(1); \
+  if (!fs.readFileSync(path.join(dist, "LICENSE"), "utf8").includes("Apache License")) process.exit(1); \
+  for (const svg of ["img/logo-mark.svg", "img/logo.svg", "img/logo-light.svg", "img/default-twin.svg"]) { \
+    if (fs.readFileSync(path.join(dist, svg), "utf8").toLowerCase().includes("<text")) process.exit(1); \
+  } \
+  const mod = fs.readFileSync(path.join(dist, "module.js"), "utf8"); \
+  const chunks = fs.readdirSync(dist).filter((f) => /^\d+\.js$/.test(f)); \
+  const m = mod.match(/sriHashes=\{([\s\S]*?)\}/); \
+  if (chunks.length && !m) process.exit(1); \
+  if (m) { \
+    const pinned = Object.fromEntries([...m[1].matchAll(/(\d+):"(sha256-[A-Za-z0-9+/=]+)"/g)].map((x) => [x[1] + ".js", x[2]])); \
+    for (const c of Object.keys(pinned)) { \
+      if (!chunks.includes(c)) process.exit(1); \
+    } \
+    for (const c of chunks) { \
+      const actual = "sha256-" + crypto.createHash("sha256").update(fs.readFileSync(path.join(dist, c))).digest("base64"); \
+      if (pinned[c] !== actual) process.exit(1); \
+    } \
+  } \
+  console.log("dist bundle verified inside image build");'
 
 FROM docker.io/library/busybox:1.38
 LABEL org.opencontainers.image.title="openegiz-grafana-plugins" \
       org.opencontainers.image.description="OpenEgiz Grafana Plugin Bundle init container" \
       org.opencontainers.image.source="https://github.com/openegiz-io/openegiz"
-COPY --from=patcher \
-    /src/vendor/grafana-plugins/ertis-opentwins-app.zip \
-    /src/vendor/grafana-plugins/ertis-unity-panel.zip \
-    /bundle/
+COPY --from=builder /src/dist /bundle/ertis-opentwins-app
+COPY vendor/grafana-plugins/ertis-unity-panel.zip /bundle/ertis-unity-panel.zip
 COPY packaging/grafana-plugins/install-plugins.sh /usr/local/bin/install-plugins
 ENV PLUGINS_DIR=/plugins
 ENTRYPOINT ["/bin/sh", "/usr/local/bin/install-plugins"]

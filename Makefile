@@ -1,4 +1,4 @@
-.PHONY: up up-prod down ps logs smoke clean example-mine example-mine-stop install upgrade uninstall status endpoints upload-build generate-data copy-build unity-demo check-secrets helm-smoke lint
+.PHONY: up up-prod down ps logs smoke e2e-ui clean example-mine example-mine-stop install upgrade uninstall status endpoints upload-build generate-data copy-build unity-demo check-secrets helm-smoke lint
 
 # ---------------------------------------------------------------------------
 # Docker Compose deployment (local development, production, and CI): deploy/compose/
@@ -65,6 +65,10 @@ logs:
 ## End-to-end check of the running compose stack (Dev or Production Profile)
 smoke:
 	@bash scripts/compose-smoke.sh
+
+## Headless browser E2E check of Grafana UI plugin with screenshot capture
+e2e-ui:
+	@bash scripts/compose-e2e-ui.sh
 
 ## Run the Example Mine (twins + haul-cycle simulator + Grafana dashboard) on the compose stack
 example-mine: $(if $(wildcard $(PROD_MARKER)),up-prod,up)
@@ -160,8 +164,11 @@ lint:
 	git ls-files -z '*.py' | xargs -0 python3 -c 'import ast, sys; [ast.parse(open(f, encoding="utf-8").read(), f) for f in sys.argv[1:]]'
 	@# Repository hygiene: no banned lab/course identifiers or stray legacy naming.
 	@python3 scripts/repo-hygiene.py
-	# Plugin Bundle: shipped zips reproduce from upstream and every pinned
-	# plugin chunk matches its SRI digest (packaging/grafana-plugins/verify_bundle.py).
+	@# Grafana app plugin (plugins/grafana-app/): TypeScript type-check, lint,
+	@# production webpack build, and Plugin Bundle integrity verification.
+	command -v node >/dev/null || { echo "ERROR: lint: node is required to check plugins/grafana-app"; exit 1; }
+	@[ -x plugins/grafana-app/node_modules/.bin/tsc ] || (cd plugins/grafana-app && npm ci --no-audit --no-fund)
+	cd plugins/grafana-app && npm run typecheck && npm run lint && npm run build
 	python3 packaging/grafana-plugins/verify_bundle.py
 	@bash scripts/compose-env.sh
 	docker compose -f deploy/compose/docker-compose.yml config -q

@@ -1,0 +1,89 @@
+import React from 'react';
+import { css } from '@emotion/css';
+import { useParams } from 'react-router';
+import { GrafanaTheme2, AppPluginMeta, PageLayoutType } from '@grafana/data';
+import { useStyles2, Alert } from '@grafana/ui';
+import { PluginPage } from '@grafana/runtime';
+
+// Components
+import { TypesList } from 'components/Types/List/TypesList';
+import { TypeInfo } from 'components/Types/Info/TypeInfo';
+import { TypeForm } from 'components/Types/Form/TypeForm';
+
+// --- Types & Enums ---
+
+export enum TypesPageMode {
+  List = 'list',
+  Check = 'check', // Ver detalles
+  Create = 'create',
+  Edit = 'edit',
+}
+
+interface TypesPageProps {
+  meta: AppPluginMeta;
+  pageMode?: TypesPageMode;
+}
+
+// --- Component ---
+
+export const TypesPage = ({ meta, pageMode = TypesPageMode.List }: TypesPageProps) => {
+  const styles = useStyles2(getStyles);
+  
+  // URL Params
+  const { id, section } = useParams();
+  
+  const BASE_PATH = "types";
+
+  const renderContent = () => {
+    // 1. Modo CHECK (Info del Type + Section)
+    if (pageMode === TypesPageMode.Check) {
+      if (!id) {
+        return <Alert title="Error">Type ID is required for check mode.</Alert>;
+      }
+      return (
+        <TypeInfo 
+          path={BASE_PATH} 
+          id={id} 
+          meta={meta} 
+          section={section} 
+        />
+      );
+    }
+
+    // 2. Modo CREATE
+    if (pageMode === TypesPageMode.Create) {
+      // Pasamos 'id' si existe (por si es clonar)
+      return <TypeForm meta={meta} parentId={id} />;
+    }
+
+    // 3. Modo EDIT
+    if (pageMode === TypesPageMode.Edit) {
+      if (!id) {
+        return <Alert title="Error">Type ID is required for editing.</Alert>;
+      }
+      return <TypeForm meta={meta} typeId={id} />;
+    }
+
+    // 4. Default: Listado
+    return <TypesList path={BASE_PATH} meta={meta} />;
+  };
+
+  return (
+    <PluginPage layout={PageLayoutType.Canvas}>
+      <div className={styles.container}>
+        {renderContent()}
+      </div>
+    </PluginPage>
+  );
+};
+
+// --- Styles ---
+
+const getStyles = (theme: GrafanaTheme2) => ({
+  container: css`
+    display: flex;
+    flex-direction: column;
+    gap: ${theme.spacing(2)};
+    width: 100%;
+  `,
+});

@@ -10,12 +10,14 @@ remain under the Apache License, Version 2.0 (see LICENSES/Apache-2.0.txt):
   Copyright ERTIS Research Group, University of Malaga, and OpenTwins contributors
   https://github.com/ertis-research/opentwins
 
-  Derived files include installation and service configuration and the
-  vendored Grafana plugins in vendor/grafana-plugins/
-  (ertis-opentwins-app, ertis-unity-panel; their
-  plugin ids and ERTIS attribution are preserved, only display strings are
-  rebranded — see vendor/grafana-plugins/README.md). OpenEgiz has modified
-  these files; the git history records every change.
+  Derived files include installation and service configuration, the
+  first-party Grafana app plugin source in plugins/grafana-app/ (adopted from
+  https://github.com/ertis-research/grafana-app-opentwins v2.0.2 at commit
+  8463e8bf5b2a2a550222630769e0eb32bdb4f013 under Apache-2.0 with ERTIS
+  attribution preserved; see plugins/grafana-app/LICENSE and ADR-0005), and the
+  vendored Unity 3D Scene panel plugin in vendor/grafana-plugins/
+  (ertis-unity-panel; see vendor/grafana-plugins/README.md). OpenEgiz has
+  modified these files; the git history records every change.
 
 Some nginx configuration in deploy/compose/ditto/ and charts/openegiz/
 is adapted from the Eclipse Ditto Helm chart (Eclipse Public License 2.0,

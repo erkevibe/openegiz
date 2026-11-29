@@ -1,5 +1,7 @@
 # Rebrand-lite part 1 — Grafana plugins vendored and rebranded
 
+> **Historical note:** Superseded for the Grafana app plugin (`ertis-opentwins-app`) by [ADR-0005](adr/0005-first-party-grafana-app-plugin.md) (`v2.1`). The app plugin is now built directly from first-party TypeScript/React source in `plugins/grafana-app/`, and `patch-branding.py` / `vendor/grafana-plugins/upstream/` have been retired.
+
 **Date:** 2026-08-07
 
 Two goals, both done:

@@ -1,0 +1,31 @@
+<svg width="480" height="320" viewBox="0 0 480 320" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="bgGrad" x1="0" y1="0" x2="480" y2="320" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#0F1826"/>
+      <stop offset="1" stop-color="#152336"/>
+    </linearGradient>
+    <linearGradient id="cubeAccent" x1="150" y1="70" x2="330" y2="250" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#3D7BF0"/>
+      <stop offset="0.55" stop-color="#3FB8F4"/>
+      <stop offset="1" stop-color="#2FE8CE"/>
+    </linearGradient>
+    <linearGradient id="cubeFace" x1="170" y1="90" x2="310" y2="230" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#3D7BF0" stop-opacity="0.18"/>
+      <stop offset="1" stop-color="#2FE8CE" stop-opacity="0.08"/>
+    </linearGradient>
+  </defs>
+  <rect width="480" height="320" fill="url(#bgGrad)"/>
+  <g stroke="#24364E" stroke-width="1" opacity="0.55">
+    <path d="M0 80H480M0 160H480M0 240H480"/>
+    <path d="M120 0V320M240 0V320M360 0V320"/>
+  </g>
+  <polygon points="240,68 326,116 326,208 240,256 154,208 154,116" fill="url(#cubeFace)" stroke="url(#cubeAccent)" stroke-width="3" stroke-linejoin="round"/>
+  <path d="M154 116L240 164L326 116M240 164V256" stroke="url(#cubeAccent)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="240" cy="68" r="5" fill="#3FB8F4"/>
+  <circle cx="326" cy="116" r="5" fill="#2FE8CE"/>
+  <circle cx="154" cy="116" r="5" fill="#3D7BF0"/>
+  <circle cx="240" cy="164" r="6" fill="#2FE8CE"/>
+  <circle cx="240" cy="256" r="5" fill="#3D7BF0"/>
+  <circle cx="154" cy="208" r="5" fill="#3E92F2"/>
+  <circle cx="326" cy="208" r="5" fill="#2FE8CE"/>
+</svg>

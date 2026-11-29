@@ -1,0 +1,113 @@
+{
+  "$schema": "https://raw.githubusercontent.com/grafana/grafana/master/docs/sources/developers/plugins/plugin.schema.json",
+  "type": "app",
+  "name": "OpenEgiz",
+  "id": "ertis-opentwins-app",
+  "info": {
+    "description": "Grafana app plugin for OpenEgiz industrial digital twins",
+    "author": {
+      "name": "ERTIS"
+    },
+    "keywords": ["digital-twins", "openegiz", "ditto"],
+    "logos": {
+      "small": "img/logo-mark.svg",
+      "large": "img/logo.svg"
+    },
+    "links": [
+      { "name": "OpenEgiz", "url": "https://github.com/openegiz-io/openegiz" },
+      { "name": "Upstream OpenTwins (ERTIS)", "url": "https://github.com/ertis-research/opentwins" },
+      { "name": "License (Apache-2.0)", "url": "https://github.com/openegiz-io/openegiz/blob/main/plugins/grafana-app/LICENSE" }
+    ],
+    "screenshots": [],
+    "version": "%VERSION%",
+    "updated": "2026-11-29"
+  },
+  "includes": [
+    {
+      "type": "page",
+      "name": "Twins",
+      "addToNav": true,
+      "path": "/a/ertis-opentwins-app",
+      "role": "Viewer",
+      "defaultNav": true,
+      "icon": "file-alt"
+    },
+    {
+      "type": "page",
+      "name": "Twins",
+      "addToNav": true,
+      "path": "/a/ertis-opentwins-app/twins",
+      "role": "Viewer",
+      "icon": "file-alt"
+    },
+    {
+      "type": "page",
+      "name": "Types",
+      "addToNav": true,
+      "path": "/a/ertis-opentwins-app/types",
+      "role": "Viewer",
+      "icon": "folder-plus"
+    },
+    {
+      "type": "page",
+      "name": "Connections",
+      "addToNav": true,
+      "path": "/a/ertis-opentwins-app/connections",
+      "role": "Editor",
+      "icon": "plug"
+    },
+    {
+      "type": "page",
+      "name": "Policies",
+      "addToNav": true,
+      "path": "/a/ertis-opentwins-app/policies",
+      "role": "Editor",
+      "icon": "shield"
+    },
+    {
+      "type": "page",
+      "name": "Config",
+      "path": "/plugins/ertis-opentwins-app/?page=configuration",
+      "role": "Admin",
+      "addToNav": true,
+      "icon": "sliders-v-alt"
+    }
+  ],
+  "routes": [
+    {
+      "path": "ditto/*",
+      "url": "{{ .JsonData.dittoURL }}",
+      "headers": [
+        {
+          "name": "Authorization",
+          "content": "Basic {{ .SecureJsonData.dittoBasicAuth }}"
+        }
+      ]
+    },
+    {
+      "path": "dittodevops/*",
+      "url": "{{ .JsonData.dittoURL }}",
+      "headers": [
+        {
+          "name": "Authorization",
+          "content": "Basic {{ .SecureJsonData.dittoDevopsBasicAuth }}"
+        }
+      ]
+    },
+    {
+      "path": "extended/*",
+      "url": "{{ .JsonData.extendedURL }}",
+      "headers": [
+        {
+          "name": "Authorization",
+          "content": "Basic {{ .SecureJsonData.dittoBasicAuth }}"
+        }
+      ]
+    }
+  ],
+  "dependencies": {
+    "grafanaDependency": ">=12.0.0",
+    "grafanaVersion": "12.0.0",
+    "plugins": []
+  }
+}

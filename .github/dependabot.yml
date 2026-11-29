@@ -15,7 +15,9 @@ updates:
         update-types: ["version-update:semver-major"]
 
   - package-ecosystem: npm
-    directory: /services/extended-api
+    directories:
+      - /services/extended-api
+      - /plugins/grafana-app
     schedule:
       interval: monthly
     groups:

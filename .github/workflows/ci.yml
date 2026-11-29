@@ -14,6 +14,9 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
       - uses: azure/setup-helm@v5
       - name: Static checks (same as `make lint`)
         run: make lint
@@ -36,6 +39,23 @@ jobs:
         run: make smoke
       - name: Start Example Mine
         run: make example-mine
+      - name: Setup Node 22 for UI E2E
+        if: matrix.runner == 'ubuntu-24.04'
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Run headless browser UI E2E and capture screenshots
+        if: matrix.runner == 'ubuntu-24.04'
+        run: |
+          (cd tests/e2e && npm ci --no-audit --no-fund && npx playwright-core install chromium)
+          REQUIRE_EXAMPLE_MINE=1 make e2e-ui
+      - name: Upload Grafana UI E2E screenshots
+        if: always() && matrix.runner == 'ubuntu-24.04'
+        uses: actions/upload-artifact@v7
+        with:
+          name: grafana-e2e-screenshots
+          path: tests/e2e/screenshots/
+          if-no-files-found: warn
       - name: Verify Twin and Telemetry persistence across restart
         run: bash scripts/compose-smoke.sh --restart
       - name: Memory actually used
@@ -112,6 +132,9 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
       - uses: azure/setup-helm@v5
       - name: Create ephemeral kind cluster
         uses: helm/kind-action@v1.15.2
