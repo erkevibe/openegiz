@@ -80,69 +80,90 @@ describe('Compositional twins - Query', () => {
     test('GET all children - more than 200 children', async () => {
         const numChildren = 201
         let expectedArray:any[] = []
-        for (let i = 1; i <= numChildren; i++) {
-            await createThing("test:automatic_extended_child200_" + i, { attributes: { _isType: false, _parents: parentId }, ...rest_data })
-            expectedArray = [
-                ...expectedArray,
-                {
-                    thingId: "test:automatic_extended_child200_" + i,
-                    attributes: {
-                        _parents: parentId
-                    },
-                    ...rest_data
-                }
-            ]
-        }
-        await new Promise(r => setTimeout(r, 2000)) // This is very ugly, but Eclipse Ditto needs a few seconds to process the new twins
+        try {
+            for (let i = 1; i <= numChildren; i++) {
+                await createThing("test:automatic_extended_child200_" + i, { attributes: { _isType: false, _parents: parentId }, ...rest_data })
+                expectedArray = [
+                    ...expectedArray,
+                    {
+                        thingId: "test:automatic_extended_child200_" + i,
+                        attributes: {
+                            _parents: parentId
+                        },
+                        ...rest_data
+                    }
+                ]
+            }
+            let res: any
+            for (let attempt = 0; attempt < 20; attempt++) {
+                res = await axios.get(url + "/api/twins/" + parentId + "/children")
+                if (Array.isArray(res.data) && res.data.length >= numChildren + 2) break
+                await new Promise(r => setTimeout(r, 1000))
+            }
 
-        const res = await axios.get(url + "/api/twins/" + parentId + "/children")
-
-        expect(res).toBeTruthy()
-        expect(res.status).toBe(200)
-        expect(res.data).toEqual(expect.arrayContaining(expectedArray))
-
-        for (let i = 1; i <= numChildren; i++) {
-            await deleteThing("test:automatic_extended_child200_" + i)
+            expect(res).toBeTruthy()
+            expect(res.status).toBe(200)
+            expect(res.data).toEqual(expect.arrayContaining(expectedArray))
+        } finally {
+            for (let i = 1; i <= numChildren; i++) {
+                try { await deleteThing("test:automatic_extended_child200_" + i) } catch (_) {}
+            }
+            for (let attempt = 0; attempt < 20; attempt++) {
+                const res = await axios.get(url + "/api/twins/" + parentId + "/children")
+                if (Array.isArray(res.data) && res.data.length <= 2) break
+                await new Promise(r => setTimeout(r, 1000))
+            }
         }
     }, 1000000)
 
     test('GET all children - using options', async () => {
         const numChildren = 10
         let expectedArray:any[] = []
-        for (let i = 1; i <= numChildren; i++) {
-            await createThing("test:automatic_extended_child" + i, { attributes: { _isType: false, _parents: parentId }, ...rest_data })
-            expectedArray = [
-                ...expectedArray,
-                {
-                    thingId: "test:automatic_extended_child" + i,
-                    attributes: {
-                        _parents: parentId
-                    },
-                    ...rest_data
-                }
-            ]
-        }
-        await new Promise(r => setTimeout(r, 2000)) // This is very ugly, but Eclipse Ditto needs a few seconds to process the new twins
+        try {
+            for (let i = 1; i <= numChildren; i++) {
+                await createThing("test:automatic_extended_child" + i, { attributes: { _isType: false, _parents: parentId }, ...rest_data })
+                expectedArray = [
+                    ...expectedArray,
+                    {
+                        thingId: "test:automatic_extended_child" + i,
+                        attributes: {
+                            _parents: parentId
+                        },
+                        ...rest_data
+                    }
+                ]
+            }
+            for (let attempt = 0; attempt < 20; attempt++) {
+                const check = await axios.get(url + "/api/twins/" + parentId + "/children")
+                if (Array.isArray(check.data) && check.data.length >= numChildren) break
+                await new Promise(r => setTimeout(r, 1000))
+            }
 
-        const res = await axios.get(url + "/api/twins/" + parentId + "/children?option=size(5)")
+            const res = await axios.get(url + "/api/twins/" + parentId + "/children?option=size(5)")
 
-        expect(res).toBeTruthy()
-        expect(res.status).toBe(200)
-        const data1 = res.data as any
-        expect(data1.items).toBeTruthy()
-        expect(data1.cursor).toBeTruthy()
-        expect(data1.items.length).toBe(5)
+            expect(res).toBeTruthy()
+            expect(res.status).toBe(200)
+            const data1 = res.data as any
+            expect(data1.items).toBeTruthy()
+            expect(data1.cursor).toBeTruthy()
+            expect(data1.items.length).toBe(5)
 
-        const res2 = await axios.get(url + "/api/twins/" + parentId + "/children?option=size(5),cursor(" + data1.cursor + ")")
-        expect(res2.status).toBe(200)
-        const data2 = res2.data as any
-        expect(data2.items).toBeTruthy()
-        expect(data2.items.length).toBe(5)
+            const res2 = await axios.get(url + "/api/twins/" + parentId + "/children?option=size(5),cursor(" + data1.cursor + ")")
+            expect(res2.status).toBe(200)
+            const data2 = res2.data as any
+            expect(data2.items).toBeTruthy()
+            expect(data2.items.length).toBe(5)
 
-        expect([...data1.items, ...data2.items]).toEqual(expect.arrayContaining(expectedArray))
-
-        for (let i = 3; i <= numChildren; i++) {
-            await deleteThing("test:automatic_extended_child" + i)
+            expect([...data1.items, ...data2.items]).toEqual(expect.arrayContaining(expectedArray))
+        } finally {
+            for (let i = 3; i <= numChildren; i++) {
+                try { await deleteThing("test:automatic_extended_child" + i) } catch (_) {}
+            }
+            for (let attempt = 0; attempt < 20; attempt++) {
+                const check = await axios.get(url + "/api/twins/" + parentId + "/children")
+                if (Array.isArray(check.data) && check.data.length <= 2) break
+                await new Promise(r => setTimeout(r, 1000))
+            }
         }
     }, 1000000)
 
@@ -590,10 +611,10 @@ describe('Compositional twins - Unlink children', () => {
         expect(res).toBeTruthy()
         expect(res.status).toBe(200)
 
-        checkData(childId1, { attributes: { ...isType, ...attributes_data }, ...rest_data })
-        checkData(childId2, { attributes: {}, ...rest_data })
-        checkData(badChildId, {attributes: { _isType: true, _parents: parentId, ...attributes_data }, ...rest_data})
-        checkData(parentId, twinData)
+        await checkData(childId1, { attributes: { ...isType, ...attributes_data }, ...rest_data })
+        await checkData(childId2, { attributes: {}, ...rest_data })
+        await checkData(badChildId, {attributes: { _isType: true, _parents: parentId, ...attributes_data }, ...rest_data})
+        await checkData(parentId, twinData)
     })
 
     test('PATCH unlink parent', async () => {
@@ -602,10 +623,10 @@ describe('Compositional twins - Unlink children', () => {
         expect(res).toBeTruthy()
         expect(res.status).toBe(204)
 
-        checkData(childId1, { attributes: { ...isType, ...attributes_data }, ...rest_data })
-        checkData(childId2, { attributes: { _parents: parentId }, ...rest_data })
-        checkData(badChildId, {attributes: { _isType: true, _parents: parentId, ...attributes_data }, ...rest_data})
-        checkData(parentId, twinData)
+        await checkData(childId1, { attributes: { ...isType, ...attributes_data }, ...rest_data })
+        await checkData(childId2, { attributes: { _parents: parentId }, ...rest_data })
+        await checkData(badChildId, {attributes: { _isType: true, _parents: parentId, ...attributes_data }, ...rest_data})
+        await checkData(parentId, twinData)
     })
 
     test('PATCH unlink children - No children', async () => {
@@ -614,10 +635,10 @@ describe('Compositional twins - Unlink children', () => {
         expect(res).toBeTruthy()
         expect(res.status).toBe(200)
 
-        checkData(childId1, { attributes: { ...isType, _parents: parentId, ...attributes_data }, ...rest_data })
-        checkData(childId2, { attributes: { _parents: parentId }, ...rest_data })
-        checkData(badChildId, {attributes: { _isType: true, _parents: parentId, ...attributes_data }, ...rest_data})
-        checkData(parentId, twinData)
+        await checkData(childId1, { attributes: { ...isType, _parents: parentId, ...attributes_data }, ...rest_data })
+        await checkData(childId2, { attributes: { _parents: parentId }, ...rest_data })
+        await checkData(badChildId, {attributes: { _isType: true, _parents: parentId, ...attributes_data }, ...rest_data})
+        await checkData(parentId, twinData)
     })
 
     test('PATCH unlink parent - No parent', async () => {
@@ -626,10 +647,10 @@ describe('Compositional twins - Unlink children', () => {
         expect(res).toBeTruthy()
         expect(res.status).toBe(204)
 
-        checkData(childId1, { attributes: { ...isType, _parents: parentId, ...attributes_data }, ...rest_data })
-        checkData(childId2, { attributes: { _parents: parentId }, ...rest_data })
-        checkData(badChildId, {attributes: { _isType: true, _parents: parentId, ...attributes_data }, ...rest_data})
-        checkData(parentId, twinData)
+        await checkData(childId1, { attributes: { ...isType, _parents: parentId, ...attributes_data }, ...rest_data })
+        await checkData(childId2, { attributes: { _parents: parentId }, ...rest_data })
+        await checkData(badChildId, {attributes: { _isType: true, _parents: parentId, ...attributes_data }, ...rest_data})
+        await checkData(parentId, twinData)
     })
 
     test('PATCH unlink children - ERROR is a type', async () => {
@@ -640,10 +661,10 @@ describe('Compositional twins - Unlink children', () => {
             checkError(e, 412)
         }
 
-        checkData(childId1, { attributes: { ...isType, _parents: parentId, ...attributes_data }, ...rest_data })
-        checkData(childId2, { attributes: { _parents: parentId }, ...rest_data })
-        checkData(badChildId, {attributes: { _isType: true, _parents: parentId, ...attributes_data }, ...rest_data})
-        checkData(parentId, twinData)
+        await checkData(childId1, { attributes: { ...isType, _parents: parentId, ...attributes_data }, ...rest_data })
+        await checkData(childId2, { attributes: { _parents: parentId }, ...rest_data })
+        await checkData(badChildId, {attributes: { _isType: true, _parents: parentId, ...attributes_data }, ...rest_data})
+        await checkData(parentId, twinData)
     })
 
     test('PATCH unlink parent - ERROR is a type', async () => {
@@ -654,10 +675,10 @@ describe('Compositional twins - Unlink children', () => {
             checkError(e, 412)
         }
 
-        checkData(childId1, { attributes: { _isType: false, _parents: parentId, ...attributes_data }, ...rest_data })
-        checkData(childId2, { attributes: { _parents: parentId }, ...rest_data })
-        checkData(badChildId, {attributes: { _isType: true, _parents: parentId, ...attributes_data }, ...rest_data})
-        checkData(parentId, twinData)
+        await checkData(childId1, { attributes: { _isType: false, _parents: parentId, ...attributes_data }, ...rest_data })
+        await checkData(childId2, { attributes: { _parents: parentId }, ...rest_data })
+        await checkData(badChildId, {attributes: { _isType: true, _parents: parentId, ...attributes_data }, ...rest_data})
+        await checkData(parentId, twinData)
     })
 
     test('PATCH unlink children - ERROR not found', async () => {
@@ -703,10 +724,10 @@ describe('Compositional twins - Fix', () => {
         expect(res.status).toBe(200)
         expect(res.data).toStrictEqual("")
 
-        checkData(twin + "1", twinData)
-        checkData(twin + "2", childData)
-        checkData(twin + "3", childData)
-        checkData(twin + "4", twinData)
+        await checkData(twin + "1", twinData)
+        await checkData(twin + "2", childData)
+        await checkData(twin + "3", childData)
+        await checkData(twin + "4", twinData)
 
         await deleteThing(twin + "1")
         await deleteThing(twin + "2") 
@@ -744,24 +765,26 @@ describe('Compositional twins - Fix', () => {
     test('PUT fix - parent dont exist more than 200', async () => {
         let numChild = 250
         let childData: any = { attributes: { ...isType, _parents: "notfound", ...attributes_data }, ...rest_data }
+        try {
+            for(let i = 1; i <= numChild; i++) {
+                await createThing(twin + i, childData)
+            }
+            await new Promise(r => setTimeout(r, 6000))
 
-        for(let i = 1; i <= numChild; i++) {
-            await createThing(twin + i, childData)
-        }
-        await new Promise(r => setTimeout(r, 2000)) // This is very ugly, but Eclipse Ditto needs a few seconds to process the new twins
+            const res = await axios.put(url + "/api/twins/fix")
 
-        const res = await axios.put(url + "/api/twins/fix")
+            expect(res).toBeTruthy()
+            expect(res.status).toBe(200)
 
-        expect(res).toBeTruthy()
-        expect(res.status).toBe(200)
-
-        childData.attributes._parents = null
-        for(let i = 1; i <= numChild; i++) {
-            await checkData(twin + i, childData)
-        }
-
-        for(let i = 1; i <= numChild; i++) {
-            await deleteThing(twin + i)
+            childData.attributes._parents = null
+            for(let i = 1; i <= numChild; i++) {
+                await checkData(twin + i, childData)
+            }
+        } finally {
+            for(let i = 1; i <= numChild; i++) {
+                try { await deleteThing(twin + i) } catch (_) {}
+            }
+            await new Promise(r => setTimeout(r, 4000))
         }
     }, 1000000)
 
@@ -781,10 +804,10 @@ describe('Compositional twins - Fix', () => {
         expect(res.data).toStrictEqual("Thing with ID test:automatic_extended_fix_twin1 has modified its parents attribute from \"test:automatic_extended_fix_type3\" to \"null\". Thing with ID test:automatic_extended_fix_twin2 has modified its parents attribute from \"test:automatic_extended_fix_type3\" to \"null\". ")
 
         childData.attributes._parents = null
-        checkData(twin + "1", childData)
-        checkData(twin + "2", childData)
-        checkData(twin + "3", typeData)
-        checkData(twin + "4", twinData)
+        await checkData(twin + "1", childData)
+        await checkData(twin + "2", childData)
+        await checkData(twin + "3", typeData)
+        await checkData(twin + "4", twinData)
 
         await deleteThing(twin + "1")
         await deleteThing(twin + "2")

@@ -88,7 +88,8 @@ put_connection() {
     fi
 }
 
-put "$DITTO_AUTH"  "$DITTO_URL/api/2/policies/default:basic_policy"                  /init/basic-policy.json
-put_connection     "$DITTO_URL/api/2/connections/mosquitto-source-connection"        /init/mosquitto-source-connection.json
-put_connection     "$DITTO_URL/api/2/connections/mosquitto-target-connection"        /init/mosquitto-target-connection.json
+put "$DITTO_AUTH"  "$DITTO_URL/api/2/policies/default:basic_policy"                          /init/basic-policy.json
+put_connection     "$DITTO_URL/api/2/connections/mosquitto-source-connection"                /init/mosquitto-source-connection.json
+put_connection     "$DITTO_URL/api/2/connections/mosquitto-plain-json-source-connection"     /init/mosquitto-plain-json-source-connection.json
+put_connection     "$DITTO_URL/api/2/connections/mosquitto-target-connection"                /init/mosquitto-target-connection.json
 echo "OpenEgiz initialised"

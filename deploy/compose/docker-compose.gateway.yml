@@ -1,0 +1,29 @@
+# Optional Industrial Gateway overlay (Telegraf OPC UA / Modbus -> plain-JSON MQTT).
+#
+# Layer on top of deploy/compose/docker-compose.yml (Dev Profile) or
+# deploy/compose/docker-compose.prod.yml (Production Profile):
+#   docker compose -f deploy/compose/docker-compose.yml \
+#     -f deploy/compose/docker-compose.gateway.yml up -d
+#
+# Uses the same pinned multi-arch Telegraf image as the core stack (ADR-0004).
+
+services:
+  telegraf-gateway:
+    image: docker.io/library/telegraf:1.40.3-alpine
+    restart: unless-stopped
+    user: telegraf
+    mem_limit: 256m
+    environment:
+      GATEWAY_MQTT_SERVER: ${GATEWAY_MQTT_SERVER:-tcp://mosquitto:1883}
+      MQTT_USERNAME: ${MQTT_USERNAME:-}
+      MQTT_PASSWORD: ${MQTT_PASSWORD:-}
+      OPCUA_ENDPOINT: ${OPCUA_ENDPOINT:-opc.tcp://opcua-simulator:4840/freeopcua/server/}
+      OPCUA_NAMESPACE: ${OPCUA_NAMESPACE:-org.openegiz.opcua}
+      OPCUA_THING_NAME: ${OPCUA_THING_NAME:-pump-01}
+    volumes:
+      - ./telegraf/telegraf-gateway.conf:/etc/telegraf/telegraf.conf:ro
+    depends_on:
+      mosquitto:
+        condition: service_healthy
+      init:
+        condition: service_completed_successfully

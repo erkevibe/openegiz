@@ -1,0 +1,36 @@
+# Simulated OPC UA Reference Example overlay.
+# Layer with deploy/compose/docker-compose.yml (or prod) + deploy/compose/docker-compose.gateway.yml.
+# Started by `make example-opcua` from the repository root.
+
+services:
+  opcua-setup:
+    build:
+      context: ../..
+      dockerfile: examples/opcua/Dockerfile
+    image: openegiz/example-opcua:local
+    restart: "no"
+    command: ["python", "setup_twins.py"]
+    environment:
+      DITTO_URL: http://ditto-nginx:80
+      DITTO_PASSWORD: ${DITTO_PASSWORD}
+      TWINS_FILE: /app/twins.json
+    depends_on:
+      init:
+        condition: service_completed_successfully
+
+  opcua-simulator:
+    image: openegiz/example-opcua:local
+    pull_policy: never
+    restart: unless-stopped
+    mem_limit: 128m
+    environment:
+      OPCUA_LISTEN_ENDPOINT: opc.tcp://0.0.0.0:4840/freeopcua/server/
+      OPCUA_UPDATE_INTERVAL: ${OPCUA_UPDATE_INTERVAL:-1.0}
+    depends_on:
+      opcua-setup:
+        condition: service_completed_successfully
+
+  telegraf-gateway:
+    depends_on:
+      opcua-simulator:
+        condition: service_started

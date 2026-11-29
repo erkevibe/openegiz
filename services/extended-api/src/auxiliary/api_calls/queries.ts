@@ -25,7 +25,7 @@ export const queryChildThings = (isType: boolean, options: string = "") => {
 }
 
 export const queryThingIsType = (thingId: string) => {
-    return queryThings + "/" + thingId + "/attributes/" + attIsType
+    return queryThings + "/" + encodeURIComponent(thingId) + "/attributes/" + attIsType
 }
 
 export const queryAllThings = (isType: boolean, options: string = "") => {
@@ -53,19 +53,19 @@ export const conditionIsType = (isType: boolean) => {
 }
 
 export const queryThingWithId = (thingId: string, isType: boolean) => {
-    return queryThings + "/" + thingId + conditionIsType(isType)
+    return queryThings + "/" + encodeURIComponent(thingId) + conditionIsType(isType)
 }
 
 export const queryAttributesThingWithId = (thingId: string, isType: boolean) => {
-    return queryThings + "/" + thingId +  "/attributes" + conditionIsType(isType)
+    return queryThings + "/" + encodeURIComponent(thingId) +  "/attributes" + conditionIsType(isType)
 }
 
 export const countThingWithId = (thingId: string) => {
-    return '/search/things/count?filter=eq(thingId,"' + thingId + '")'
+    return '/search/things/count?filter=eq(thingId,"' + encodeURIComponent(thingId) + '")'
 }
 
 export const queryAttributePath = (thingId: string, attributePath: string, isType: boolean) => {
-    return queryThings + "/" + thingId + "/attributes/" + attributePath + conditionIsType(isType)
+    return queryThings + "/" + encodeURIComponent(thingId) + "/attributes/" + attributePath + conditionIsType(isType)
 }
 
 export const queryParent = (thingId: string, isType: boolean) => {

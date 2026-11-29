@@ -16,6 +16,16 @@ export const deleteThing = (thingId:string) => {
     return axios.delete(ditto + "/api/2/things/" + thingId, { headers: { Authorization: `Basic ${tokenAPI}`, 'Content-Type': 'application/json; charset=utf-8', 'Accept': 'application/json'}})
 }
 
+// Teardown helper: a thing that is already gone (404) is the desired end state,
+// so cleanup must not fail the suite on it. Any other error still surfaces.
+export const cleanupThing = async (thingId:string) => {
+    try {
+        await deleteThing(thingId)
+    } catch (e) {
+        if (!(axios.isAxiosError(e) && e.response?.status === 404)) throw e
+    }
+}
+
 export const checkError = (e: any, status: number, data?: any) => {
     if(axios.isAxiosError(e) && e.response) {
         expect(e.response.status).toBe(status)
@@ -36,8 +46,10 @@ export const attributes_data = {
     name: "Automatic test from extended api"
 }
 
+const policyId = process.env.TEST_POLICY_ID || "default:basic_policy"
+
 export const rest_data = {
-    policyId: "twin1:basic_policy",
+    policyId,
     features: {
         feature1: {
             properties: {
@@ -57,7 +69,7 @@ export const attributes_data2 = {
 }
 
 export const rest_data2 = {
-    policyId: "twin1:basic_policy",
+    policyId,
     features: {
         feature2: {
             properties: {

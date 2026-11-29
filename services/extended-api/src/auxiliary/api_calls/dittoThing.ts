@@ -54,10 +54,16 @@ const getNameInThingId = (thingId: string): string => {
  * @returns True if the thing exists, false otherwise. If the request fails, returns the full response.
  */
 const checkThingExists = async (thingId: string): Promise<boolean | RequestResponse> => {
-    const response = await executeGET(countThingWithId(thingId))
+    // A Thing ID without a namespace colon cannot exist in Eclipse Ditto.
+    if (!thingId || !thingId.includes(':')) {
+        return false
+    }
+    // Use the strongly consistent Things API instead of the eventually consistent search index.
+    const response = await executeGET('/things/' + encodeURIComponent(thingId) + '?fields=thingId')
     if (statusIsCorrect(response.status)) {
-        const num = Number(response.message)
-        return num > 0
+        return true
+    } else if (response.status === 404 || response.status === 400) {
+        return false
     } else {
         return response
     }
@@ -99,7 +105,7 @@ export const getAllRootThings = async (isType: boolean, options: string = ""): P
  * @returns Eclipse Ditto's response to the request. If successful, all types or twins, depending on isType
  */
 export const getAllThings = async (isType: boolean, options: string = ""): Promise<RequestResponse> => {
-    if (options !== "") options = "&option=" + options
+    options = (options !== "") ? "&option=" + options : "&option=size(200)"
     return modifyResponseList(await executeGET(queryAllThings(isType, options)))
 }
 
@@ -233,8 +239,17 @@ const setParentOfThing = async (thingId: string, isType: boolean, parentId: stri
  */
 export const updateThing = async (thingId: string, isType: boolean, body?: DittoThing, newParentId?: string, numChild: number = 1, checkRestricted: boolean = true): Promise<RequestResponse> => {
     let finalResponse = Object.assign({}, SuccessfulResponse)
+    const encodedId = encodeURIComponent(thingId)
     console.log("[Create/Update thing] Checking if the thing " + thingId + " exists...")
-    const response = await executeGET(queryThingWithId(thingId, isType))
+    // Fetch without ?condition= so Ditto 3.8 does not return 412 on tombstoned IDs
+    // that were previously deleted with a different _isType flag.
+    const response = await executeGET(queryThings + "/" + encodedId)
+    if (statusIsCorrect(response.status)) {
+        const existingIsType = Boolean(response.message?.attributes?._isType)
+        if (existingIsType !== isType) {
+            return ThingDoesNotExistOrIncorrectIsTypeResponse
+        }
+    }
 
     if (body && Object.keys(body).length > 0) {
         console.log("[Create/Update thing] Checking if body has restricted attributes...")
@@ -256,8 +271,15 @@ export const updateThing = async (thingId: string, isType: boolean, body?: Ditto
             return response
         }
 
-        // Update or create the thing in Eclipse Ditto
-        let responsePut = await executePUT(queryThingWithId(thingId, isType), thing)
+        // Update or create the thing in Eclipse Ditto.
+        // Omit the ?condition= filter when creating a new Thing (404) so Ditto 3.8
+        // does not reject tombstoned IDs, and send If-None-Match: * to prevent a
+        // concurrent creation race from overwriting a Thing of the opposite kind.
+        const isCreate = response.status === 404
+        const putPath = isCreate
+            ? queryThings + "/" + encodedId
+            : queryThingWithId(thingId, isType)
+        let responsePut = await executePUT(putPath, thing, isCreate ? { 'If-None-Match': '*' } : {})
         return modifyResponseThing(responsePut)
 
     } else if (newParentId && statusIsCorrect(response.status)) {

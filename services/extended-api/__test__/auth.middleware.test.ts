@@ -7,7 +7,7 @@
  */
 import express from 'express'
 import request from 'supertest'
-import { authMiddleware, AUTH_ENABLED_VAR, AUTH_TOKEN_VAR } from '../src/middleware/auth'
+import { authMiddleware, requireDevopsAuth, AUTH_ENABLED_VAR, AUTH_TOKEN_VAR } from '../src/middleware/auth'
 
 const withEnv = (vars: Record<string, string | undefined>, fn: () => Promise<void>) => async () => {
   const saved: Record<string, string | undefined> = {}
@@ -110,4 +110,37 @@ describe('auth middleware enabled', () => {
       expect(res.status).toBe(401)
     }),
   )
+})
+
+describe('requireDevopsAuth middleware', () => {
+  const devopsApp = () => {
+    const app = express()
+    app.use(requireDevopsAuth)
+    app.get('/api/v1/connections', (_req, res) => { res.status(200).json([]) })
+    return app
+  }
+
+  it('rejects unauthenticated requests even when global AUTH_ENABLED is false', async () => {
+    process.env.DITTO_USERNAME_DEVOPS = 'devops'
+    process.env.DITTO_PASSWORD_DEVOPS = 'devops-secret'
+    const res = await request(devopsApp()).get('/api/v1/connections')
+    expect(res.status).toBe(401)
+  })
+
+  it('rejects wrong Basic credentials with 401', async () => {
+    process.env.DITTO_USERNAME_DEVOPS = 'devops'
+    process.env.DITTO_PASSWORD_DEVOPS = 'devops-secret'
+    const bad = Buffer.from('ditto:wrong', 'utf8').toString('base64')
+    const res = await request(devopsApp()).get('/api/v1/connections').set('Authorization', `Basic ${bad}`)
+    expect(res.status).toBe(401)
+  })
+
+  it('accepts valid Ditto DevOps Basic credentials', async () => {
+    process.env.DITTO_USERNAME_DEVOPS = 'devops'
+    process.env.DITTO_PASSWORD_DEVOPS = 'devops-secret'
+    const ok = Buffer.from('devops:devops-secret', 'utf8').toString('base64')
+    const res = await request(devopsApp()).get('/api/v1/connections').set('Authorization', `Basic ${ok}`)
+    expect(res.status).toBe(200)
+    expect(res.body).toEqual([])
+  })
 })

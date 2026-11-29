@@ -1,0 +1,15 @@
+{
+  "org.openegiz.opcua:pump-01": {
+    "policyId": "default:basic_policy",
+    "attributes": {
+      "name": "OPC UA Process Pump 01",
+      "description": "Simulated centrifugal pump bridged over OPC UA via Telegraf plain-JSON gateway",
+      "_isType": false
+    },
+    "features": {
+      "temperature_c": { "properties": { "value": 0.0, "unit": "C" } },
+      "pressure_bar":  { "properties": { "value": 0.0, "unit": "bar" } },
+      "flow_m3h":      { "properties": { "value": 0.0, "unit": "m3/h" } }
+    }
+  }
+}

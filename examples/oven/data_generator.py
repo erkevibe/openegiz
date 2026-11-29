@@ -2,13 +2,12 @@
 """
 Telemetry generator for the OpenEgiz Oven Reference Example (oven-01, oven-02).
 
-Publishes simulated electrical telemetry via MQTT (Mosquitto) using the Eclipse
-Ditto protocol. Features: voltage_v, current_a, active_power_kw, power_factor.
+Publishes simulated electrical Telemetry via MQTT (Mosquitto) using the OpenEgiz
+Python SDK's plain-JSON Telemetry path (devices/<namespace>/<name>/telemetry).
+Features: voltage_v, current_a, active_power_kw, power_factor.
 """
 
 import argparse
-from dataclasses import dataclass
-import json
 import math
 import os
 import random
@@ -17,6 +16,11 @@ import sys
 import time
 from datetime import datetime, timezone
 
+_REPO_SDK = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "sdk", "python"))
+if os.path.isdir(_REPO_SDK) and _REPO_SDK not in sys.path:
+    sys.path.insert(0, _REPO_SDK)
+
+from openegiz import MqttConfig, TelemetryPublisher, plain_json_topic  # noqa: E402
 
 # ── Default configuration ────────────────────────────────────────────
 DEFAULT_MQTT_HOST = "localhost"
@@ -35,39 +39,28 @@ class OvenSimulator:
 
     def __init__(self):
         self._step = 0
-        # Base values
         self._base_voltage = 220.0
         self._base_current = 20.0
         self._base_pf = 0.92
-        # Oven cycle period (in steps) — ~5 minute heating cycle
         self._cycle_period = 60
 
     def generate(self) -> dict:
         """Generate one set of readings."""
         self._step += 1
         t = self._step
-
-        # Phase in the heating cycle (0 to 2pi)
         phase = (2 * math.pi * t) / self._cycle_period
 
-        # Voltage: ~220V with small grid fluctuations (sigma=2V)
         voltage = self._base_voltage + random.gauss(0, 2.0)
         voltage = round(max(200.0, min(240.0, voltage)), 2)
 
-        # Current: sinusoidal heating cycle (ramp up -> hold -> ramp down)
-        # Range roughly 8A to 45A
-        cycle_factor = 0.5 + 0.5 * math.sin(phase)  # 0..1
+        cycle_factor = 0.5 + 0.5 * math.sin(phase)
         current = 8.0 + cycle_factor * 37.0 + random.gauss(0, 1.5)
         current = round(max(5.0, min(50.0, current)), 2)
 
-        # Power factor: varies slightly with load
-        # Higher load -> slightly better PF
         pf = self._base_pf + 0.05 * cycle_factor + random.gauss(0, 0.01)
         pf = round(max(0.75, min(0.99, pf)), 3)
 
-        # Active power: P = V * I * PF / 1000 (in kW)
-        active_power = (voltage * current * pf) / 1000.0
-        active_power = round(active_power, 3)
+        active_power = round((voltage * current * pf) / 1000.0, 3)
 
         return {
             "voltage_v": voltage,
@@ -77,108 +70,14 @@ class OvenSimulator:
         }
 
 
-# ── Ditto protocol message builder ──────────────────────────────────
-
-def build_ditto_message(thing_id: str, features: dict) -> dict:
-    """
-    Build an Eclipse Ditto protocol envelope to update all features.
-
-    Topic format: {namespace}/{name}/things/twin/commands/modify
-    Path: /features
-    """
-    namespace, name = thing_id.split(":", 1)
-
+def build_feature_payload(readings: dict) -> dict:
+    """Attach UTC timestamps to each feature reading for plain-JSON or Ditto ingestion."""
     now = datetime.now(timezone.utc).isoformat()
-    ditto_features = {}
-    for feat_name, feat_value in features.items():
-        ditto_features[feat_name] = {
-            "properties": {
-                "value": feat_value,
-                "timestamp": now,
-            }
-        }
-
     return {
-        "topic": f"{namespace}/{name}/things/twin/commands/modify",
-        "path": "/features",
-        "value": ditto_features,
+        feat_name: {"value": feat_value, "timestamp": now}
+        for feat_name, feat_value in readings.items()
     }
 
-
-# ── MQTT publisher ───────────────────────────────────────────────────
-
-@dataclass(frozen=True)
-class MqttConfig:
-    host: str
-    port: int
-    username: str = ""
-    password: str = ""
-    tls: bool = False
-    ca_certs: str = ""
-
-
-class MqttPublisher:
-    """Publishes Ditto protocol messages to Mosquitto."""
-
-    def __init__(self, config: MqttConfig, thing_id: str):
-        import paho.mqtt.client as mqtt
-
-        self.host = config.host
-        self.port = config.port
-        self.thing_id = thing_id
-        # MQTT topic that Ditto's mosquitto-source-connection listens on
-        self.topic = f"telemetry/{thing_id}"
-
-        self.client = mqtt.Client(
-            callback_api_version=mqtt.CallbackAPIVersion.VERSION2,
-            client_id=f"openegiz-oven-sim-{os.getpid()}-{random.randint(1000, 9999)}",
-            protocol=mqtt.MQTTv5,
-        )
-        if config.username:
-            self.client.username_pw_set(config.username, config.password)
-        if config.tls:
-            self.client.tls_set(ca_certs=config.ca_certs or None)
-        self.client.on_connect = self._on_connect
-        self.client.on_disconnect = self._on_disconnect
-        self.connected = False
-
-    def _on_connect(self, client, userdata, flags, rc, properties=None):
-        if rc == 0 or (hasattr(rc, "value") and rc.value == 0):
-            self.connected = True
-            print(f"Connected to MQTT broker {self.host}:{self.port}")
-        else:
-            print(f"MQTT connection failed: code={rc}", file=sys.stderr)
-
-    def _on_disconnect(self, client, userdata, flags, rc, properties=None):
-        self.connected = False
-        print(f"Disconnected from MQTT broker (code={rc})")
-
-    def connect(self):
-        """Connect to the MQTT broker."""
-        print(f"Connecting to Mosquitto ({self.host}:{self.port})...")
-        self.client.connect(self.host, self.port, keepalive=60)
-        self.client.loop_start()
-        for _ in range(10):
-            if self.connected:
-                break
-            time.sleep(0.5)
-        if not self.connected:
-            print("Failed to connect to MQTT broker", file=sys.stderr)
-            sys.exit(1)
-
-    def publish(self, message: dict):
-        """Publish a Ditto protocol message."""
-        payload = json.dumps(message)
-        result = self.client.publish(self.topic, payload, qos=0)
-        result.wait_for_publish(timeout=5)
-
-    def disconnect(self):
-        """Disconnect from the broker."""
-        self.client.loop_stop()
-        self.client.disconnect()
-
-
-# ── Main loop ────────────────────────────────────────────────────────
 
 def main():
     parser = argparse.ArgumentParser(
@@ -224,6 +123,11 @@ Examples:
         help="path to CA bundle for MQTTS verification (env: MQTT_CA_CERTS)",
     )
     parser.add_argument(
+        "--ditto-protocol",
+        action="store_true",
+        help="publish legacy Ditto protocol envelopes instead of plain JSON",
+    )
+    parser.add_argument(
         "--thing-ids",
         nargs="+",
         default=DEFAULT_THING_IDS,
@@ -252,11 +156,7 @@ Examples:
         tls=args.mqtt_tls,
         ca_certs=args.mqtt_ca_certs,
     )
-    twins = []
-    for thing_id in args.thing_ids:
-        sim = OvenSimulator()
-        pub = MqttPublisher(mqtt_cfg, thing_id)
-        twins.append({"id": thing_id, "simulator": sim, "publisher": pub})
+    twins = [{"id": thing_id, "simulator": OvenSimulator()} for thing_id in args.thing_ids]
 
     running = True
 
@@ -268,12 +168,17 @@ Examples:
     signal.signal(signal.SIGINT, signal_handler)
     signal.signal(signal.SIGTERM, signal_handler)
 
-    for twin in twins:
-        twin["publisher"].connect()
+    publisher = TelemetryPublisher(mqtt_cfg, client_id=f"openegiz-oven-sim-{os.getpid()}")
+    try:
+        publisher.connect()
+    except ConnectionError as exc:
+        print(f"Failed to connect to MQTT broker: {exc}", file=sys.stderr)
+        sys.exit(1)
 
     print(f"\nStreaming telemetry for {len(twins)} oven Twins:")
     for twin in twins:
-        print(f"  {twin['id']} -> telemetry/{twin['id']}")
+        topic = f"telemetry/{twin['id']}" if args.ditto_protocol else plain_json_topic(twin["id"])
+        print(f"  {twin['id']} -> {topic}")
     print(f"Interval: {args.interval}s")
     header = f"{'Time':<10} {'Twin':<25} {'Volt (V)':<10} {'Curr (A)':<10} {'Power (kW)':<12} {'PF':<8}"
     print("-" * len(header))
@@ -285,12 +190,15 @@ Examples:
     try:
         while running:
             ts = datetime.now().strftime("%H:%M:%S")
-
             for twin in twins:
                 readings = twin["simulator"].generate()
-                message = build_ditto_message(twin["id"], readings)
-                twin["publisher"].publish(message)
-
+                payload = build_feature_payload(readings)
+                publisher.publish(
+                    twin["id"],
+                    payload,
+                    plain_json=not args.ditto_protocol,
+                    wait=True,
+                )
                 count += 1
                 print(
                     f"{ts:<10} "
@@ -305,10 +213,8 @@ Examples:
             if args.steps and rounds >= args.steps:
                 break
             time.sleep(args.interval)
-
     finally:
-        for twin in twins:
-            twin["publisher"].disconnect()
+        publisher.close()
         print(f"\nPublished {count} telemetry message(s).")
 
 

@@ -28,7 +28,9 @@ BASE_FILE = os.path.join(COMPOSE_DIR, "docker-compose.yml")
 PROD_FILE = os.path.join(COMPOSE_DIR, "docker-compose.prod.yml")
 MQTTS_FILE = os.path.join(COMPOSE_DIR, "docker-compose.mqtts.yml")
 RELEASE_FILE = os.path.join(COMPOSE_DIR, "docker-compose.release.yml")
+GATEWAY_FILE = os.path.join(COMPOSE_DIR, "docker-compose.gateway.yml")
 MINE_FILE = os.path.join(ROOT, "examples", "mine", "compose.yml")
+OPCUA_FILE = os.path.join(ROOT, "examples", "opcua", "compose.yml")
 
 TEST_ENV = {
     "OPENEGIZ_BIND": "127.0.0.1",
@@ -197,6 +199,16 @@ def check_prod_with_example_mine() -> None:
     assert sim_env.get("MQTT_PASSWORD") == "test-mqtt-password", "mine-simulator must receive MQTT_PASSWORD in prod"
 
 
+def check_prod_with_opcua_gateway() -> None:
+    cfg = compose_config([BASE_FILE, PROD_FILE, GATEWAY_FILE, OPCUA_FILE])
+    services = cfg["services"]
+    gw_env = service_env(services["telegraf-gateway"])
+    assert gw_env.get("MQTT_USERNAME") == "openegiz", "telegraf-gateway must receive MQTT_USERNAME in prod"
+    assert gw_env.get("MQTT_PASSWORD") == "test-mqtt-password", "telegraf-gateway must receive MQTT_PASSWORD in prod"
+    assert not services["telegraf-gateway"].get("ports"), "telegraf-gateway must not publish host ports"
+    assert not services["opcua-simulator"].get("ports"), "opcua-simulator must not publish host ports"
+
+
 def check_release_images() -> None:
     for overlays in ([], [PROD_FILE, MQTTS_FILE, MINE_FILE]):
         services = compose_config(
@@ -214,6 +226,7 @@ def main() -> int:
         ("production profile", check_prod_profile),
         ("production + mqtts overlay", check_prod_mqtts_overlay),
         ("production + example-mine overlay", check_prod_with_example_mine),
+        ("production + opcua gateway overlay", check_prod_with_opcua_gateway),
         ("release images (dev and production)", check_release_images),
     ]
     failed = 0

@@ -7,27 +7,28 @@ A deliberately small open-pit haul cycle that drives the twins in twins.json:
     excavator loads a truck -> truck hauls ore to the crusher -> dumps
     -> returns empty -> queues at the excavator again
 
-Every tick it publishes the twins' features to MQTT as Eclipse Ditto
-protocol "modify" commands (topic telemetry/<thing-name>); Ditto updates the
-twins, and the platform's own pipeline carries the events on to InfluxDB and
-Grafana. The simulator never talks to Ditto or InfluxDB directly.
-
-It is a minimal Reference Example, not a full site model: ore grade is a random
-walk, speeds are constant with noise, and there is no road network or blasting.
+Every tick it publishes the twins' features over MQTT using the OpenEgiz Python
+SDK's plain-JSON Telemetry path (topic devices/<namespace>/<thing-name>/telemetry);
+Eclipse Ditto maps the plain JSON into feature merge commands and the platform's
+pipeline carries Twin Events on to InfluxDB and Grafana. Pass --ditto-protocol to
+use the legacy telemetry/<thing-id> Ditto protocol envelope instead.
 """
 
 import argparse
-import json
 import logging
 import os
 import random
 import signal
 import sys
-import threading
 import time
 
+_REPO_SDK = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "sdk", "python"))
+if os.path.isdir(_REPO_SDK) and _REPO_SDK not in sys.path:
+    sys.path.insert(0, _REPO_SDK)
+
+from openegiz import MqttConfig, TelemetryPublisher  # noqa: E402
+
 NAMESPACE = "org.openegiz.mine"
-TOPIC_PREFIX = "telemetry"
 
 # Haul cycle parameters (simulated seconds, km, km/h, tonnes).
 ROUTE_KM = 3.2
@@ -185,15 +186,6 @@ class Mine:
         return things
 
 
-def ditto_modify_features(name, features):
-    """A Ditto protocol command replacing all features of one twin."""
-    return {
-        "topic": f"{NAMESPACE}/{name}/things/twin/commands/modify",
-        "path": "/features",
-        "value": {feature: {"properties": props} for feature, props in features.items()},
-    }
-
-
 def _env_flag(name: str) -> bool:
     return os.environ.get(name, "").strip().lower() in ("1", "true", "yes")
 
@@ -210,6 +202,8 @@ def main():
                    help="enable TLS / MQTTS when connecting to the broker (env: MQTT_TLS=true)")
     p.add_argument("--mqtt-ca-certs", default=os.environ.get("MQTT_CA_CERTS", ""),
                    help="path to CA bundle for MQTTS verification (env: MQTT_CA_CERTS)")
+    p.add_argument("--ditto-protocol", action="store_true",
+                   help="publish legacy Ditto protocol envelopes instead of plain JSON")
     p.add_argument("--interval", type=float, default=float(os.environ.get("SIM_INTERVAL", "2")),
                    help="real seconds between publishes (default 2)")
     p.add_argument("--speedup", type=float, default=float(os.environ.get("SIM_SPEEDUP", "10")),
@@ -222,47 +216,25 @@ def main():
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     mine = Mine(args.seed)
 
-    client = None
+    cfg = MqttConfig(
+        host=args.mqtt_host,
+        port=args.mqtt_port,
+        username=args.mqtt_username,
+        password=args.mqtt_password,
+        tls=args.mqtt_tls,
+        ca_certs=args.mqtt_ca_certs,
+    )
+    publisher = TelemetryPublisher(cfg, client_id=f"openegiz-mine-sim-{os.getpid()}", connect_retries=30)
     if not args.dry_run:
-        import paho.mqtt.client as mqtt
-
-        connected = threading.Event()
-        connect_error = []
-
-        def on_connect(_client, _userdata, _flags, reason_code, _properties=None):
-            ok = reason_code == 0 or (hasattr(reason_code, "value") and reason_code.value == 0)
-            if ok:
-                connected.set()
-            else:
-                connect_error.append(reason_code)
-                connected.set()
-
-        client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, client_id=f"openegiz-mine-sim-{os.getpid()}")
-        client.on_connect = on_connect
-        if args.mqtt_username:
-            client.username_pw_set(args.mqtt_username, args.mqtt_password)
-        if args.mqtt_tls:
-            client.tls_set(ca_certs=args.mqtt_ca_certs or None)
-        for attempt in range(30):
-            try:
-                client.connect(args.mqtt_host, args.mqtt_port, keepalive=30)
-                break
-            except OSError as exc:
-                log.warning("MQTT %s:%s not reachable (%s), retrying", args.mqtt_host, args.mqtt_port, exc)
-                time.sleep(2)
-        else:
-            log.error("giving up on MQTT %s:%s", args.mqtt_host, args.mqtt_port)
-            return 1
-        client.loop_start()
-        if not connected.wait(timeout=15) or connect_error:
-            log.error("MQTT authentication/connection failed for %s:%s: %s",
-                      args.mqtt_host, args.mqtt_port, connect_error or "timeout")
-            client.loop_stop()
-            client.disconnect()
+        try:
+            publisher.connect()
+        except ConnectionError as exc:
+            log.error("%s", exc)
             return 1
         scheme = "mqtts" if args.mqtt_tls else "mqtt"
-        log.info("publishing to %s://%s:%s every %.1fs at %.0fx speed",
-                 scheme, args.mqtt_host, args.mqtt_port, args.interval, args.speedup)
+        mode = "ditto-protocol" if args.ditto_protocol else "plain-json"
+        log.info("publishing (%s) to %s://%s:%s every %.1fs at %.0fx speed",
+                 mode, scheme, args.mqtt_host, args.mqtt_port, args.interval, args.speedup)
 
     stop = False
 
@@ -274,27 +246,29 @@ def main():
     signal.signal(signal.SIGTERM, on_signal)
 
     published = 0
-    while not stop:
-        mine.step(args.interval * args.speedup)
-        for name, features in mine.snapshot().items():
-            message = json.dumps(ditto_modify_features(name, features))
-            if client:
-                client.publish(f"{TOPIC_PREFIX}/{name}", message, qos=0)
-            else:
-                print(message)
-        published += 1
-        if published % 30 == 0:
-            snap = mine.snapshot()
-            log.info("sim %5.0f min | crusher %7.1f t at %.3f %% Cu | %s",
-                     mine.sim_time / 60, mine.crusher_tonnes, snap["mine-01"]["avg_grade"]["value"],
-                     ", ".join(f"{t.name}:{t.state}" for t in mine.trucks))
-        if args.steps and published >= args.steps:
-            break
-        time.sleep(args.interval)
-
-    if client:
-        client.loop_stop()
-        client.disconnect()
+    try:
+        while not stop:
+            mine.step(args.interval * args.speedup)
+            for name, features in mine.snapshot().items():
+                topic, payload = publisher.publish(
+                    f"{NAMESPACE}:{name}",
+                    features,
+                    plain_json=not args.ditto_protocol,
+                    dry_run=args.dry_run,
+                )
+                if args.dry_run:
+                    print(f"{topic} {payload}")
+            published += 1
+            if published % 30 == 0:
+                snap = mine.snapshot()
+                log.info("sim %5.0f min | crusher %7.1f t at %.3f %% Cu | %s",
+                         mine.sim_time / 60, mine.crusher_tonnes, snap["mine-01"]["avg_grade"]["value"],
+                         ", ".join(f"{t.name}:{t.state}" for t in mine.trucks))
+            if args.steps and published >= args.steps:
+                break
+            time.sleep(args.interval)
+    finally:
+        publisher.close()
     return 0
 
 

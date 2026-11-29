@@ -1,0 +1,37 @@
+{
+    "name": "mosquitto-plain-json-source-connection",
+    "connectionType": "mqtt-5",
+    "connectionStatus": "open",
+    "failoverEnabled": true,
+    "uri": "tcp://mosquitto:1883",
+    "sources": [
+        {
+            "addresses": [
+                "devices/+/+/telemetry"
+            ],
+            "consumerCount": 1,
+            "qos": 0,
+            "authorizationContext": [
+                "nginx:ditto"
+            ],
+            "headerMapping": {
+                "mqtt.topic": "{{ header:mqtt.topic }}"
+            },
+            "payloadMapping": [
+                "plain-json"
+            ]
+        }
+    ],
+    "targets": [],
+    "mappingDefinitions": {
+        "plain-json": {
+            "mappingEngine": "JavaScript",
+            "options": {
+                "incomingScript": "function mapToDittoProtocolMsg(headers, textPayload, bytePayload, contentType) {\n  var topic = headers && headers['mqtt.topic'];\n  if (!topic || !textPayload) {\n    return null;\n  }\n  var parts = topic.split('/');\n  if (parts.length !== 4 || parts[0] !== 'devices' || parts[3] !== 'telemetry') {\n    return null;\n  }\n  var namespace = parts[1];\n  var name = parts[2];\n  if (!namespace || !name) {\n    return null;\n  }\n  var parsed;\n  try {\n    parsed = JSON.parse(textPayload);\n  } catch (e) {\n    return null;\n  }\n  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {\n    return null;\n  }\n  function sanitize(val) {\n    if (val === null || val === undefined) {\n      return undefined;\n    }\n    if (Array.isArray(val)) {\n      var arr = [];\n      for (var a = 0; a < val.length; a++) {\n        var elem = sanitize(val[a]);\n        if (elem !== undefined) {\n          arr.push(elem);\n        }\n      }\n      return arr.length > 0 ? arr : undefined;\n    }\n    if (typeof val === 'object') {\n      var clean = {};\n      var ks = Object.keys(val);\n      for (var j = 0; j < ks.length; j++) {\n        var k = ks[j];\n        var v = sanitize(val[k]);\n        if (v !== undefined) {\n          clean[k] = v;\n        }\n      }\n      return Object.keys(clean).length > 0 ? clean : undefined;\n    }\n    return val;\n  }\n  var features = {};\n  var keys = Object.keys(parsed);\n  for (var i = 0; i < keys.length; i++) {\n    var key = keys[i];\n    var raw = parsed[key];\n    if (raw === null || raw === undefined) {\n      continue;\n    }\n    if (typeof raw === 'object' && !Array.isArray(raw)) {\n      if (Object.prototype.hasOwnProperty.call(raw, 'properties') && raw.properties !== null && typeof raw.properties === 'object' && !Array.isArray(raw.properties)) {\n        var cleanedFeature = sanitize(raw);\n        if (cleanedFeature) {\n          features[key] = cleanedFeature;\n        }\n      } else {\n        var cleanedProps = sanitize(raw);\n        if (cleanedProps) {\n          features[key] = { properties: cleanedProps };\n        }\n      }\n    } else {\n      var cleanedScalar = sanitize(raw);\n      if (cleanedScalar !== undefined) {\n        features[key] = { properties: { value: cleanedScalar } };\n      }\n    }\n  }\n  if (Object.keys(features).length === 0) {\n    return null;\n  }\n  return Ditto.buildDittoProtocolMsg(\n    namespace,\n    name,\n    'things',\n    'twin',\n    'commands',\n    'merge',\n    '/features',\n    { 'content-type': 'application/merge-patch+json' },\n    features\n  );\n}",
+                "outgoingScript": "function mapFromDittoProtocolMsg(namespace, name, group, channel, criterion, action, path, dittoHeaders, value, status, extra) { return null; }",
+                "loadBytebufferJS": "false",
+                "loadLongJS": "false"
+            }
+        }
+    }
+}

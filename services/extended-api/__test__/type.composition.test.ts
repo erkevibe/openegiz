@@ -1,6 +1,6 @@
 import { restrictedAttributes } from '../src/auxiliary/attributes/consts'
 import axios from 'axios'
-import { url, getThingData, data, rest_data, attributes_data, data2, rest_data2, attributes_data2, deleteThing, createThing, checkError, checkData } from './helper';
+import { url, getThingData, data, rest_data, attributes_data, data2, rest_data2, attributes_data2, deleteThing, cleanupThing, createThing, checkError, checkData } from './helper';
 
 
 const isType = { _isType: true }
@@ -27,11 +27,11 @@ describe('Compositional types - Query', () => {
     });
 
     afterAll(async () => {
-        await deleteThing(childId1)
-        await deleteThing(childId2)
-        await deleteThing(parentId)
-        await deleteThing(badChildId)
-        try { await deleteThing(anotherChild) } catch (e) {}
+        await cleanupThing(childId1)
+        await cleanupThing(childId2)
+        await cleanupThing(parentId)
+        await cleanupThing(badChildId)
+        await cleanupThing(anotherChild)
     });
 
     test('GET all children', async () => {
@@ -78,71 +78,92 @@ describe('Compositional types - Query', () => {
 
     
     test('GET all children - more than 200 children', async () => {
-        const numChildren = 201 
+        const numChildren = 201
         let expectedArray:any[] = []
-        for (let i = 1; i <= numChildren; i++) {
-            await createThing("test:type_automatic_extended_child200_" + i, { attributes: { ...isType, _parents: { [parentId] : 1} }, ...rest_data })
-            expectedArray = [
-                ...expectedArray,
-                {
-                    thingId: "test:type_automatic_extended_child200_" + i,
-                    attributes: {
-                        _parents: { [parentId] : 1}
-                    },
-                    ...rest_data
-                }
-            ]
-        }
-        await new Promise(r => setTimeout(r, 2000)) // This is very ugly, but Eclipse Ditto needs a few seconds to process the new twins
+        try {
+            for (let i = 1; i <= numChildren; i++) {
+                await createThing("test:type_automatic_extended_child200_" + i, { attributes: { ...isType, _parents: { [parentId] : 1} }, ...rest_data })
+                expectedArray = [
+                    ...expectedArray,
+                    {
+                        thingId: "test:type_automatic_extended_child200_" + i,
+                        attributes: {
+                            _parents: { [parentId] : 1}
+                        },
+                        ...rest_data
+                    }
+                ]
+            }
+            let res: any
+            for (let attempt = 0; attempt < 20; attempt++) {
+                res = await axios.get(url + "/api/types/" + parentId + "/children")
+                if (Array.isArray(res.data) && res.data.length >= numChildren + 2) break
+                await new Promise(r => setTimeout(r, 1000))
+            }
 
-        const res = await axios.get(url + "/api/types/" + parentId + "/children")
-
-        expect(res).toBeTruthy()
-        expect(res.status).toBe(200)
-        expect(res.data).toEqual(expect.arrayContaining(expectedArray))
-
-        for (let i = 1; i <= numChildren; i++) {
-            await deleteThing("test:type_automatic_extended_child200_" + i)
+            expect(res).toBeTruthy()
+            expect(res.status).toBe(200)
+            expect(res.data).toEqual(expect.arrayContaining(expectedArray))
+        } finally {
+            for (let i = 1; i <= numChildren; i++) {
+                try { await deleteThing("test:type_automatic_extended_child200_" + i) } catch (_) {}
+            }
+            for (let attempt = 0; attempt < 20; attempt++) {
+                const res = await axios.get(url + "/api/types/" + parentId + "/children")
+                if (Array.isArray(res.data) && res.data.length <= 2) break
+                await new Promise(r => setTimeout(r, 1000))
+            }
         }
     }, 1000000)
 
     test('GET all children - using options', async () => {
         const numChildren = 10
         let expectedArray:any[] = []
-        for (let i = 1; i <= numChildren; i++) {
-            await createThing("test:type_automatic_extended_child" + i, { attributes: { ...isType, _parents: { [parentId] : 1} }, ...rest_data })
-            expectedArray = [
-                ...expectedArray,
-                {
-                    thingId: "test:type_automatic_extended_child" + i,
-                    attributes: {
-                        _parents: { [parentId] : 1}
-                    },
-                    ...rest_data
-                }
-            ]
-        }
-        await new Promise(r => setTimeout(r, 2000)) // This is very ugly, but Eclipse Ditto needs a few seconds to process the new twins
+        try {
+            for (let i = 1; i <= numChildren; i++) {
+                await createThing("test:type_automatic_extended_child" + i, { attributes: { ...isType, _parents: { [parentId] : 1} }, ...rest_data })
+                expectedArray = [
+                    ...expectedArray,
+                    {
+                        thingId: "test:type_automatic_extended_child" + i,
+                        attributes: {
+                            _parents: { [parentId] : 1}
+                        },
+                        ...rest_data
+                    }
+                ]
+            }
+            for (let attempt = 0; attempt < 20; attempt++) {
+                const check = await axios.get(url + "/api/types/" + parentId + "/children")
+                if (Array.isArray(check.data) && check.data.length >= numChildren) break
+                await new Promise(r => setTimeout(r, 1000))
+            }
 
-        const res = await axios.get(url + "/api/types/" + parentId + "/children?option=size(5)")
+            const res = await axios.get(url + "/api/types/" + parentId + "/children?option=size(5)")
 
-        expect(res).toBeTruthy()
-        expect(res.status).toBe(200)
-        const data1 = res.data as any
-        expect(data1.items).toBeTruthy()
-        expect(data1.cursor).toBeTruthy()
-        expect(data1.items.length).toBe(5)
+            expect(res).toBeTruthy()
+            expect(res.status).toBe(200)
+            const data1 = res.data as any
+            expect(data1.items).toBeTruthy()
+            expect(data1.cursor).toBeTruthy()
+            expect(data1.items.length).toBe(5)
 
-        const res2 = await axios.get(url + "/api/types/" + parentId + "/children?option=size(5),cursor(" + data1.cursor + ")")
-        expect(res2.status).toBe(200)
-        const data2 = res2.data as any
-        expect(data2.items).toBeTruthy()
-        expect(data2.items.length).toBe(5)
+            const res2 = await axios.get(url + "/api/types/" + parentId + "/children?option=size(5),cursor(" + data1.cursor + ")")
+            expect(res2.status).toBe(200)
+            const data2 = res2.data as any
+            expect(data2.items).toBeTruthy()
+            expect(data2.items.length).toBe(5)
 
-        expect([...data1.items, ...data2.items]).toEqual(expect.arrayContaining(expectedArray))
-
-        for (let i = 3; i <= numChildren; i++) {
-            await deleteThing("test:type_automatic_extended_child" + i)
+            expect([...data1.items, ...data2.items]).toEqual(expect.arrayContaining(expectedArray))
+        } finally {
+            for (let i = 3; i <= numChildren; i++) {
+                try { await deleteThing("test:type_automatic_extended_child" + i) } catch (_) {}
+            }
+            for (let attempt = 0; attempt < 20; attempt++) {
+                const check = await axios.get(url + "/api/types/" + parentId + "/children")
+                if (Array.isArray(check.data) && check.data.length <= 2) break
+                await new Promise(r => setTimeout(r, 1000))
+            }
         }
     }, 1000000)
 
@@ -200,10 +221,10 @@ describe('Compositional types - Delete type with children', () => {
     });
 
     afterAll(async () => {
-        try { await deleteThing(childId1) } catch (e) { }
-        try { await deleteThing(childId2) } catch (e) { }
-        try { await deleteThing(parentId) } catch (e) { }
-        await deleteThing(badChildId)
+        await cleanupThing(childId1)
+        await cleanupThing(childId2)
+        await cleanupThing(parentId)
+        await cleanupThing(badChildId)
     });
 
     test('DELETE type and all children - ERROR not possible', async () => {
@@ -319,7 +340,7 @@ describe('Compositional types - Link child', () => {
     });
 
     afterAll(async () => {
-        await deleteThing(parentId)
+        await cleanupThing(parentId)
     });
 
     test('PUT children - modifies the number of children of a parent', async () => {
@@ -584,11 +605,11 @@ describe('Compositional types - Unlink children', () => {
 
     let othersParents = {"other": 1, "other2": 3}
 
-    const everyThingSame = () => {
-        checkData(childId1, { attributes: { ...isType, _parents: { [parentId] : 1 }, ...attributes_data }, ...rest_data })
-        checkData(childId2, { attributes: { ...isType, _parents: { ...othersParents, [parentId] : 3 } }, ...rest_data })
-        checkData(badChildId, {attributes: { _isType: false, _parents: parentId, ...attributes_data }, ...rest_data})
-        checkData(parentId, typeData)
+    const everyThingSame = async () => {
+        await checkData(childId1, { attributes: { ...isType, _parents: { [parentId] : 1 }, ...attributes_data }, ...rest_data })
+        await checkData(childId2, { attributes: { ...isType, _parents: { ...othersParents, [parentId] : 3 } }, ...rest_data })
+        await checkData(badChildId, {attributes: { _isType: false, _parents: parentId, ...attributes_data }, ...rest_data})
+        await checkData(parentId, typeData)
     }
 
     beforeEach(async () => {
@@ -600,10 +621,10 @@ describe('Compositional types - Unlink children', () => {
     });
 
     afterAll(async () => {
-        await deleteThing(childId1)
-        await deleteThing(childId2) 
-        await deleteThing(parentId)
-        await deleteThing(badChildId)
+        await cleanupThing(childId1)
+        await cleanupThing(childId2) 
+        await cleanupThing(parentId)
+        await cleanupThing(badChildId)
     });
 
     test('PATCH unlink all children', async () => {
@@ -612,10 +633,10 @@ describe('Compositional types - Unlink children', () => {
         expect(res).toBeTruthy()
         expect(res.status).toBe(200)
 
-        checkData(childId1, { attributes: { ...isType, ...attributes_data }, ...rest_data })
-        checkData(childId2, { attributes: { ...isType, _parents: { ...othersParents} }, ...rest_data })
-        checkData(badChildId, {attributes: { _isType: false, _parents: parentId, ...attributes_data }, ...rest_data})
-        checkData(parentId, typeData)
+        await checkData(childId1, { attributes: { ...isType, ...attributes_data }, ...rest_data })
+        await checkData(childId2, { attributes: { ...isType, _parents: { ...othersParents} }, ...rest_data })
+        await checkData(badChildId, {attributes: { _isType: false, _parents: parentId, ...attributes_data }, ...rest_data})
+        await checkData(parentId, typeData)
     })
 
     test('PATCH unlink parent - no more parents', async () => {
@@ -624,10 +645,10 @@ describe('Compositional types - Unlink children', () => {
         expect(res).toBeTruthy()
         expect(res.status).toBe(204)
 
-        checkData(childId1, { attributes: { ...isType, ...attributes_data }, ...rest_data })
-        checkData(childId2, { attributes: { ...isType, _parents: { ...othersParents, [parentId] : 3 } }, ...rest_data })
-        checkData(badChildId, {attributes: { _isType: false, _parents: parentId, ...attributes_data }, ...rest_data})
-        checkData(parentId, typeData)
+        await checkData(childId1, { attributes: { ...isType, ...attributes_data }, ...rest_data })
+        await checkData(childId2, { attributes: { ...isType, _parents: { ...othersParents, [parentId] : 3 } }, ...rest_data })
+        await checkData(badChildId, {attributes: { _isType: false, _parents: parentId, ...attributes_data }, ...rest_data})
+        await checkData(parentId, typeData)
     })
 
     test('PATCH unlink parent - more', async () => {
@@ -636,10 +657,10 @@ describe('Compositional types - Unlink children', () => {
         expect(res).toBeTruthy()
         expect(res.status).toBe(204)
 
-        checkData(childId1, { attributes: { ...isType, _parents: { [parentId] : 1 }, ...attributes_data }, ...rest_data })
-        checkData(childId2, { attributes: { ...isType }, ...rest_data })
-        checkData(badChildId, {attributes: { _isType: false, _parents: parentId, ...attributes_data }, ...rest_data})
-        checkData(parentId, typeData)
+        await checkData(childId1, { attributes: { ...isType, _parents: { [parentId] : 1 }, ...attributes_data }, ...rest_data })
+        await checkData(childId2, { attributes: { ...isType }, ...rest_data })
+        await checkData(badChildId, {attributes: { _isType: false, _parents: parentId, ...attributes_data }, ...rest_data})
+        await checkData(parentId, typeData)
     })
 
     test('PATCH unlink children - No children', async () => {
@@ -648,7 +669,7 @@ describe('Compositional types - Unlink children', () => {
         expect(res).toBeTruthy()
         expect(res.status).toBe(200)
 
-        everyThingSame()
+        await everyThingSame()
     })
 
     test('PATCH unlink parent - No parent', async () => {
@@ -657,7 +678,7 @@ describe('Compositional types - Unlink children', () => {
         expect(res).toBeTruthy()
         expect(res.status).toBe(204)
 
-        everyThingSame()
+        await everyThingSame()
     })
 
     test('PATCH unlink children - ERROR is a type', async () => {
@@ -668,7 +689,7 @@ describe('Compositional types - Unlink children', () => {
             checkError(e, 412)
         }
 
-        everyThingSame()
+        await everyThingSame()
     })
 
     test('PATCH unlink parent - ERROR is a type', async () => {
@@ -679,7 +700,7 @@ describe('Compositional types - Unlink children', () => {
             checkError(e, 412)
         }
 
-        everyThingSame()
+        await everyThingSame()
     })
 
     test('PATCH unlink children - ERROR not found', async () => {
@@ -692,7 +713,7 @@ describe('Compositional types - Unlink children', () => {
             checkError(e, 404)
         }
 
-        everyThingSame()
+        await everyThingSame()
     })
 
     test('PATCH unlink parent - ERROR not found', async () => {
@@ -705,7 +726,7 @@ describe('Compositional types - Unlink children', () => {
             checkError(e, 404)
         }
 
-        everyThingSame()
+        await everyThingSame()
     })
 })
 
@@ -729,10 +750,10 @@ describe('Compositional types - Fix', () => {
         expect(res.status).toBe(200)
         expect(res.data).toStrictEqual("")
 
-        checkData(type + "1", typeData)
-        checkData(type + "2", childData)
-        checkData(type + "3", childData)
-        checkData(type + "4", typeData)
+        await checkData(type + "1", typeData)
+        await checkData(type + "2", childData)
+        await checkData(type + "3", childData)
+        await checkData(type + "4", typeData)
 
         await deleteThing(type + "1")
         await deleteThing(type + "2") 
@@ -772,24 +793,26 @@ describe('Compositional types - Fix', () => {
     test('PUT fix - parent dont exist more than 200', async () => {
         let numChild = 250
         let childData: any = { attributes: { ...isType, _parents: { "notfound" : 1 }, ...attributes_data }, ...rest_data }
+        try {
+            for(let i = 1; i <= numChild; i++) {
+                await createThing(type + i, childData)
+            }
+            await new Promise(r => setTimeout(r, 6000))
 
-        for(let i = 1; i <= numChild; i++) {
-            await createThing(type + i, childData)
-        }
-        await new Promise(r => setTimeout(r, 2000)) // This is very ugly, but Eclipse Ditto needs a few seconds to process the new twins
+            const res = await axios.put(url + "/api/types/fix")
 
-        const res = await axios.put(url + "/api/types/fix")
+            expect(res).toBeTruthy()
+            expect(res.status).toBe(200)
 
-        expect(res).toBeTruthy()
-        expect(res.status).toBe(200)
-
-        childData.attributes._parents = {}
-        for(let i = 1; i <= numChild; i++) {
-            await checkData(type + i, childData)
-        }
-
-        for(let i = 1; i <= numChild; i++) {
-            await deleteThing(type + i)
+            childData.attributes._parents = {}
+            for(let i = 1; i <= numChild; i++) {
+                await checkData(type + i, childData)
+            }
+        } finally {
+            for(let i = 1; i <= numChild; i++) {
+                try { await deleteThing(type + i) } catch (_) {}
+            }
+            await new Promise(r => setTimeout(r, 4000))
         }
     }, 1000000)
 
@@ -809,10 +832,10 @@ describe('Compositional types - Fix', () => {
         expect(res.data).toStrictEqual("Thing with ID test:type_automatic_extended_fix_type1 has modified its parents attribute from \"test:type_automatic_extended_fix_twin4\" to {}. Thing with ID test:type_automatic_extended_fix_type2 has modified its parents attribute from \"test:type_automatic_extended_fix_twin4\" to {}. ")
 
         childData.attributes._parents = {}
-        checkData(type + "1", childData)
-        checkData(type + "2", childData)
-        checkData(type + "3", typeData)
-        checkData(type + "4", twinData)
+        await checkData(type + "1", childData)
+        await checkData(type + "2", childData)
+        await checkData(type + "3", typeData)
+        await checkData(type + "4", twinData)
 
         await deleteThing(type + "1")
         await deleteThing(type + "2")

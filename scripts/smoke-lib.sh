@@ -72,6 +72,64 @@ check_smoke_twin_events() {
     -X PUT -H 'Content-Type: application/json' -d "$marker" "$thing_url$marker_path"
 }
 
+check_plain_json_telemetry() {
+  local twin_id="$1" existing_smoke_val="$2" temp_val="$3"
+  local ns="${twin_id%%:*}" name="${twin_id#*:}"
+  local topic="devices/${ns}/${name}/telemetry"
+  local thing_url="$DITTO/api/2/things/$twin_id"
+  local ok=0
+
+  # 1. Partial single-feature scalar plain-JSON update
+  mqtt_client mosquitto_pub -t "$topic" -m "{\"temperature\":${temp_val}}" >/dev/null 2>&1 || {
+    fail "plain-JSON single-feature MQTT publish failed"
+    return
+  }
+
+  for _ in $(seq 1 15); do
+    if ditto_http "$thing_url/features" | python3 -c '
+import json, sys
+features = json.load(sys.stdin)
+temp = features.get("temperature", {}).get("properties", {}).get("value")
+smoke = features.get("smoke", {}).get("properties", {}).get("value")
+sys.exit(0 if (temp == float(sys.argv[1]) and smoke == int(sys.argv[2])) else 1)
+' "$temp_val" "$existing_smoke_val" 2>/dev/null; then
+      ok=1
+      break
+    fi
+    sleep 1
+  done
+  if [ "$ok" = 1 ]; then
+    pass "plain-JSON partial single-feature update stored temperature and preserved existing features"
+  else
+    fail "plain-JSON partial single-feature update did not preserve Ditto Twin state"
+  fi
+
+  # 2. Second partial single-feature object update (value + unit)
+  ok=0
+  mqtt_client mosquitto_pub -t "$topic" -m '{"pressure":{"value":3.14,"unit":"bar"}}' >/dev/null 2>&1 || {
+    fail "plain-JSON structured single-feature MQTT publish failed"
+    return
+  }
+  for _ in $(seq 1 15); do
+    if ditto_http "$thing_url/features" | python3 -c '
+import json, sys
+features = json.load(sys.stdin)
+temp = features.get("temperature", {}).get("properties", {}).get("value")
+pres = features.get("pressure", {}).get("properties", {})
+sys.exit(0 if (temp == float(sys.argv[1]) and pres.get("value") == 3.14 and pres.get("unit") == "bar") else 1)
+' "$temp_val" 2>/dev/null; then
+      ok=1
+      break
+    fi
+    sleep 1
+  done
+  if [ "$ok" = 1 ]; then
+    pass "plain-JSON second partial update stored pressure with unit and preserved temperature"
+  else
+    fail "plain-JSON second partial update did not preserve sibling features"
+  fi
+}
+
 grafana_telemetry_point() {
   local query
   query="$(python3 - "$1" <<'PY'

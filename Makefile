@@ -1,4 +1,4 @@
-.PHONY: up up-prod down ps logs smoke e2e-ui clean example-mine example-mine-stop install upgrade uninstall status endpoints upload-build generate-data copy-build unity-demo check-secrets helm-smoke lint
+.PHONY: up up-prod down ps logs smoke e2e-ui test-extended-api clean example-mine example-mine-stop example-opcua example-opcua-stop verify-opcua-gateway install upgrade uninstall status endpoints upload-build generate-data copy-build unity-demo check-secrets helm-smoke lint
 
 # ---------------------------------------------------------------------------
 # Docker Compose deployment (local development, production, and CI): deploy/compose/
@@ -18,12 +18,16 @@ MQTTS_ACTIVE  := $(if $(filter true,$(MQTTS_ENABLED)),yes,$(if $(filter false,$(
 # Once `make example-mine` has run, every compose command also loads the mine
 # overlay, so `down` stops its simulator and `up` keeps its Grafana dashboard.
 # `make clean` forgets it.
-MINE_MARKER  := deploy/compose/.example-mine
-MINE_COMPOSE := examples/mine/compose.yml
+MINE_MARKER    := deploy/compose/.example-mine
+MINE_COMPOSE   := examples/mine/compose.yml
+OPCUA_MARKER   := deploy/compose/.example-opcua
+GATEWAY_COMPOSE := deploy/compose/docker-compose.gateway.yml
+OPCUA_COMPOSE  := examples/opcua/compose.yml
 COMPOSE_PROD_BASE   := $(COMPOSE_BASE) -f $(PROD_COMPOSE)$(if $(MQTTS_ACTIVE), -f $(MQTTS_COMPOSE))
 COMPOSE_ACTIVE_BASE := $(if $(wildcard $(PROD_MARKER)),$(COMPOSE_PROD_BASE),$(COMPOSE_BASE))
-COMPOSE_DEV         := $(COMPOSE_BASE)$(if $(wildcard $(MINE_MARKER)), -f $(MINE_COMPOSE))
-COMPOSE_PROD        := $(COMPOSE_PROD_BASE)$(if $(wildcard $(MINE_MARKER)), -f $(MINE_COMPOSE))
+COMPOSE_EXAMPLES    := $(if $(wildcard $(MINE_MARKER)), -f $(MINE_COMPOSE))$(if $(wildcard $(OPCUA_MARKER)), -f $(GATEWAY_COMPOSE) -f $(OPCUA_COMPOSE))
+COMPOSE_DEV         := $(COMPOSE_BASE)$(COMPOSE_EXAMPLES)
+COMPOSE_PROD        := $(COMPOSE_PROD_BASE)$(COMPOSE_EXAMPLES)
 COMPOSE             := $(if $(wildcard $(PROD_MARKER)),$(COMPOSE_PROD),$(COMPOSE_DEV))
 
 ## Start the Dev Profile with Docker Compose (first run: generates credentials)
@@ -66,24 +70,42 @@ logs:
 smoke:
 	@bash scripts/compose-smoke.sh
 
+## Run Extended API Jest integration suite against the running Dev Profile stack
+test-extended-api:
+	@bash scripts/test-extended-api-integration.sh
+
 ## Headless browser E2E check of Grafana UI plugin with screenshot capture
 e2e-ui:
 	@bash scripts/compose-e2e-ui.sh
 
 ## Run the Example Mine (twins + haul-cycle simulator + Grafana dashboard) on the compose stack
 example-mine: $(if $(wildcard $(PROD_MARKER)),up-prod,up)
-	$(COMPOSE_ACTIVE_BASE) -f $(MINE_COMPOSE) up -d --build --wait --wait-timeout 300
+	$(COMPOSE) -f $(MINE_COMPOSE) up -d --build --wait --wait-timeout 300
 	@touch $(MINE_MARKER)
 	@echo "Example Mine running: Grafana -> Dashboards -> OpenEgiz Examples -> Example Mine"
 
 ## Stop the Example Mine simulator (twins and data stay)
 example-mine-stop:
-	$(COMPOSE_ACTIVE_BASE) -f $(MINE_COMPOSE) stop mine-simulator
+	$(COMPOSE) -f $(MINE_COMPOSE) stop mine-simulator
+
+## Run the simulated OPC UA + Telegraf industrial gateway Reference Example
+example-opcua: $(if $(wildcard $(PROD_MARKER)),up-prod,up)
+	$(COMPOSE) -f $(GATEWAY_COMPOSE) -f $(OPCUA_COMPOSE) up -d --build --wait --wait-timeout 300
+	@touch $(OPCUA_MARKER)
+	@echo "OPC UA Reference Example running: org.openegiz.opcua:pump-01 -> Telegraf -> Ditto -> InfluxDB"
+
+## Stop the simulated OPC UA server and Telegraf gateway (twins and data stay)
+example-opcua-stop:
+	$(COMPOSE) -f $(GATEWAY_COMPOSE) -f $(OPCUA_COMPOSE) stop telegraf-gateway opcua-simulator
+
+## Verify simulated OPC UA -> Telegraf -> MQTT -> Ditto -> InfluxDB end-to-end
+verify-opcua-gateway:
+	@bash scripts/verify-opcua-gateway.sh
 
 ## Stop the platform and DELETE all its data and credentials
 clean:
 	docker compose -p openegiz down -v --remove-orphans
-	rm -f deploy/compose/.env $(MINE_MARKER) $(PROD_MARKER)
+	rm -f deploy/compose/.env $(MINE_MARKER) $(OPCUA_MARKER) $(PROD_MARKER)
 
 # ---------------------------------------------------------------------------
 # Helm v3 deployment (Kubernetes): charts/openegiz
@@ -176,10 +198,12 @@ lint:
 	docker compose -f deploy/compose/docker-compose.yml -f deploy/compose/docker-compose.prod.yml -f deploy/compose/docker-compose.mqtts.yml config -q
 	python3 scripts/check-compose-profiles.py
 	python3 scripts/test-compose-prod-cli.py
+	python3 -m unittest discover -s sdk/python/tests -v
 	@# Every compose image must be pinned to an exact x.y.z version (no
 	@# :latest, no floating major.minor tags).
 	@bash scripts/compose-pinned-images.sh deploy/compose/docker-compose.yml
 	@bash scripts/compose-pinned-images.sh deploy/compose/docker-compose.prod.yml
+	@bash scripts/compose-pinned-images.sh deploy/compose/docker-compose.gateway.yml
 	@# Extended API (services/extended-api/): TypeScript must compile and its
 	@# stack-independent unit tests (auth middleware) must pass. Needs node/yarn.
 	command -v node >/dev/null || { echo "ERROR: lint: node is required to check services/extended-api"; exit 1; }

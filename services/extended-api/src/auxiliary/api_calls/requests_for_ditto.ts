@@ -56,22 +56,20 @@ export const executeRequestWithoutData = async (method: Method, token: string, p
     } catch (err: any) {
         if(all_logs) console.log("[Request execution in Eclipse Ditto] ERROR")
         if (err.response) {
-            // The request was made and the server responded with a status code
-            // that falls out of the range of 2xx
             if(all_logs) console.log(err.response.data);
-            return err.response
+            return {
+                status: err.response.status,
+                message: err.response.data
+            }
         } else if (err.request) {
-            // The request was made but no response was received
-            // `error.request` is an instance of XMLHttpRequest in the browser and an instance of
-            // http.ClientRequest in node.js
-            console.log(err.request);
+            // Never log err.request (contains Authorization Basic credentials).
+            console.error('[Request execution in Eclipse Ditto] No response received:', err.code || err.message);
             return {
                 status: 500,
                 message: "The request to Eclipse Ditto was made but no response was received"
             }
         } else {
-            // Something happened in setting up the request that triggered an Error
-            console.log('Error', err.message);
+            console.error('[Request execution in Eclipse Ditto] Request setup error:', err.message);
             return {
                 status: 500,
                 message: "Something happened in setting up the request"
@@ -80,7 +78,7 @@ export const executeRequestWithoutData = async (method: Method, token: string, p
     }
 };
 
-export const executeRequestWithData = async (method: Method, token: string, path: string = "", data: any = {}, contentType: any = "application/json"): Promise<RequestResponse> => {
+export const executeRequestWithData = async (method: Method, token: string, path: string = "", data: any = {}, contentType: any = "application/json", extraHeaders: Record<string, string> = {}): Promise<RequestResponse> => {
     if(all_logs) console.log("[Request execution in Eclipse Ditto] WITH DATA. " + method.toString() + " " + path)
     try {
         const response = await getFunction(method)(
@@ -90,7 +88,8 @@ export const executeRequestWithData = async (method: Method, token: string, path
                 headers: {
                     'Authorization': `Basic ${token}`,
                     'Content-Type': contentType + "; charset=utf-8",
-                    'Accept': 'application/json'
+                    'Accept': 'application/json',
+                    ...extraHeaders
                 }
             }
         )
@@ -102,22 +101,20 @@ export const executeRequestWithData = async (method: Method, token: string, path
     } catch (err: any) {
         if(all_logs) console.log("[Request execution in Eclipse Ditto] ERROR")
         if (err.response) {
-            // The request was made and the server responded with a status code
-            // that falls out of the range of 2xx
             if(all_logs) console.log(err.response.data);
-            return err.response
+            return {
+                status: err.response.status,
+                message: err.response.data
+            }
         } else if (err.request) {
-            // The request was made but no response was received
-            // `error.request` is an instance of XMLHttpRequest in the browser and an instance of
-            // http.ClientRequest in node.js
-            console.log(err.request);
+            // Never log err.request (contains Authorization Basic credentials).
+            console.error('[Request execution in Eclipse Ditto] No response received:', err.code || err.message);
             return {
                 status: 500,
                 message: "The request to Eclipse Ditto was made but no response was received"
             }
         } else {
-            // Something happened in setting up the request that triggered an Error
-            console.log('Error', err.message);
+            console.error('[Request execution in Eclipse Ditto] Request setup error:', err.message);
             return {
                 status: 500,
                 message: "Something happened in setting up the request"
@@ -134,8 +131,8 @@ export const executePOSTTextPlain = async (path: string = "", data: any): Promis
     return await executeRequestWithData(Method.POST, tokenAPI, (pathAPI + path), data, "text/plain")
 };
 
-export const executePUT = async (path: string = "", data: any = {}): Promise<RequestResponse> => {
-    return await executeRequestWithData(Method.PUT, tokenAPI, pathAPI + path, data)
+export const executePUT = async (path: string = "", data: any = {}, extraHeaders: Record<string, string> = {}): Promise<RequestResponse> => {
+    return await executeRequestWithData(Method.PUT, tokenAPI, pathAPI + path, data, "application/json", extraHeaders)
 }
 
 export const executePATCH = async (path: string = "", data: any = {}): Promise<RequestResponse> => {
@@ -152,4 +149,16 @@ export const executeDELETE = async (path: string = ""): Promise<RequestResponse>
 
 export const executePOST_DEVOPS = async (path: string = "", data: any = {}): Promise<RequestResponse> => {
     return await executeRequestWithData(Method.POST, tokenDevops, path, data)
+}
+
+export const executeGET_DEVOPS = async (path: string = ""): Promise<RequestResponse> => {
+    return await executeRequestWithoutData(Method.GET, tokenDevops, pathAPI + path)
+}
+
+export const executePOSTTextPlain_DEVOPS = async (path: string = "", data: any): Promise<RequestResponse> => {
+    return await executeRequestWithData(Method.POST, tokenDevops, pathAPI + path, data, "text/plain")
+}
+
+export const executeDELETE_DEVOPS = async (path: string = ""): Promise<RequestResponse> => {
+    return await executeRequestWithoutData(Method.DELETE, tokenDevops, pathAPI + path)
 }

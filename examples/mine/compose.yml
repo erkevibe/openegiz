@@ -3,7 +3,9 @@
 
 services:
   mine-setup:
-    build: ../../examples/mine
+    build:
+      context: ../..
+      dockerfile: examples/mine/Dockerfile
     image: openegiz/example-mine:local
     restart: "no"
     command: ["python", "setup_twins.py"]

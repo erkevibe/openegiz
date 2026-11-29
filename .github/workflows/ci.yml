@@ -37,6 +37,8 @@ jobs:
         run: make up
       - name: make smoke
         run: make smoke
+      - name: Run Extended API integration tests
+        run: make test-extended-api
       - name: Start Example Mine
         run: make example-mine
       - name: Setup Node 22 for UI E2E
@@ -56,6 +58,11 @@ jobs:
           name: grafana-e2e-screenshots
           path: tests/e2e/screenshots/
           if-no-files-found: warn
+      - name: Verify OPC UA / Telegraf industrial gateway
+        run: |
+          make example-opcua
+          make verify-opcua-gateway
+          make example-opcua-stop
       - name: Verify Twin and Telemetry persistence across restart
         run: bash scripts/compose-smoke.sh --restart
       - name: Memory actually used
@@ -84,6 +91,11 @@ jobs:
         run: make smoke
       - name: Start Example Mine on the Production Profile
         run: make example-mine
+      - name: Verify OPC UA / Telegraf industrial gateway on Production Profile
+        run: |
+          make example-opcua
+          make verify-opcua-gateway
+          make example-opcua-stop
       - name: Verify Twin and Telemetry persistence across Production Profile restart
         run: bash scripts/compose-smoke.sh --restart
       - name: Verify optional MQTTS listener (port 8883)

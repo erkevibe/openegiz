@@ -222,7 +222,7 @@ fi
 echo "Ditto"
 check_ditto "status/health is UP" curl_grep '"UP"' -u "devops:$DITTO_DEVOPS_PASSWORD" "$DITTO/status/health"
 check_ditto "default policy exists" curl_get -u "ditto:$DITTO_PASSWORD" "$DITTO/api/2/policies/default:basic_policy"
-for c in mosquitto-source-connection mosquitto-target-connection; do
+for c in mosquitto-source-connection mosquitto-plain-json-source-connection mosquitto-target-connection; do
   check_ditto "connection $c open" curl_grep '"open"' -u "devops:$DITTO_DEVOPS_PASSWORD" "$DITTO/api/2/connections/$c/status"
 done
 check_ditto "create test twin" curl_get -u "ditto:$DITTO_PASSWORD" -X PUT -H 'Content-Type: application/json' \
@@ -263,6 +263,18 @@ flux="from(bucket:\"default\") |> range(start:-5m) |> filter(fn:(r) => r.thingId
 wait_influx "$flux" ",$value," \
   "Ditto -> Telegraf -> InfluxDB (org openegiz) stored the value" \
   "value $value did not reach InfluxDB within 60 s"
+
+echo "Plain-JSON Telemetry loop"
+plain_temp="$((RANDOM % 50 + 20)).5"
+check_plain_json_telemetry "$THING" "$value" "$plain_temp"
+plain_temp_flux="from(bucket:\"default\") |> range(start:-5m) |> filter(fn:(r) => r.thingId == \"$THING\" and r._field == \"value_temperature_properties_value\") |> last()"
+wait_influx "$plain_temp_flux" ",${plain_temp},value_temperature_properties_value," \
+  "plain-JSON partial single-feature update preserved feature name (temperature) in InfluxDB" \
+  "plain-JSON temperature $plain_temp did not reach InfluxDB with preserved feature name within 60 s"
+plain_pres_flux="from(bucket:\"default\") |> range(start:-5m) |> filter(fn:(r) => r.thingId == \"$THING\" and r._field == \"value_pressure_properties_value\") |> last()"
+wait_influx "$plain_pres_flux" ",3.14,value_pressure_properties_value," \
+  "plain-JSON second partial update preserved feature name (pressure) in InfluxDB" \
+  "plain-JSON pressure 3.14 did not reach InfluxDB with preserved feature name within 60 s"
 
 echo "Grafana"
 check "API healthy" curl_get "$GRAFANA/api/health"

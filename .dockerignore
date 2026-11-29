@@ -19,3 +19,11 @@ plugins/grafana-app/.eslintcache
 !packaging/
 !packaging/grafana-plugins/
 !packaging/grafana-plugins/**
+!sdk/
+!sdk/python/
+!sdk/python/**
+!examples/
+!examples/mine/
+!examples/mine/**
+!examples/opcua/
+!examples/opcua/**

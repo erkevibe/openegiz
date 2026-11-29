@@ -278,13 +278,14 @@ services:
     environment:
       HOST: localhost
       PORT: "8080"
-      MONGO_URI_POLICIES: mongodb://mongodb:27017/ditto
       DITTO_URI_THINGS: http://ditto-nginx:80
       DITTO_USERNAME_API: ditto
       DITTO_PASSWORD_API: ${DITTO_PASSWORD}
       DITTO_USERNAME_DEVOPS: devops
       DITTO_PASSWORD_DEVOPS: ${DITTO_DEVOPS_PASSWORD}
       ALL_LOGS: "false"
+      CORS_ORIGINS: ${EXTENDED_API_CORS_ORIGINS:-}
+      DEFAULT_POLICY_IDS: ${EXTENDED_API_DEFAULT_POLICY_IDS:-default:basic_policy}
       # Authentication is off by default: in both profiles only Grafana's
       # plugin proxy (internal network) calls this API. Set
       # EXTENDED_API_AUTH_ENABLED=true and EXTENDED_API_AUTH_TOKEN to a
@@ -295,8 +296,6 @@ services:
     ports:
       - "${OPENEGIZ_BIND:-127.0.0.1}:${EXTENDED_API_PORT:-8085}:8080"
     depends_on:
-      mongodb:
-        condition: service_healthy
       ditto-nginx:
         condition: service_started
 

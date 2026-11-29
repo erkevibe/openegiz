@@ -176,7 +176,7 @@ SCENE="http://127.0.0.1:${PF_SCENE_PORT}"
 echo "Ditto"
 check_ditto "status/health is UP" sh -c "curl -sf -u devops:$DITTO_DEVOPS_PASSWORD $DITTO/status/health | grep -q '\"UP\"'"
 check_ditto "default policy exists" curl -sf -u "ditto:$DITTO_PASSWORD" "$DITTO/api/2/policies/default:basic_policy"
-for c in mosquitto-source-connection mosquitto-target-connection; do
+for c in mosquitto-source-connection mosquitto-plain-json-source-connection mosquitto-target-connection; do
   check_ditto "connection $c open" sh -c "curl -sf -u devops:$DITTO_DEVOPS_PASSWORD $DITTO/api/2/connections/$c/status | grep -q '\"open\"'"
 done
 check_ditto "create test twin" curl -sf -u "ditto:$DITTO_PASSWORD" -X PUT -H 'Content-Type: application/json' \
@@ -234,6 +234,42 @@ if [ "$influx_ok" = 1 ]; then
   pass "Ditto -> Telegraf -> InfluxDB (org openegiz) stored the value"
 else
   fail "value $value did not reach InfluxDB within 60 s"
+fi
+
+echo "Plain-JSON Telemetry loop"
+plain_temp="$((RANDOM % 50 + 20)).5"
+check_plain_json_telemetry "$TWIN_ID" "$value" "$plain_temp"
+
+plain_flux="from(bucket:\"default\") |> range(start:-5m) |> filter(fn:(r) => r.thingId == \"$TWIN_ID\" and r._field == \"value_temperature_properties_value\") |> last()"
+plain_influx_ok=0
+for _ in $(seq 1 30); do
+  if k exec "$INFLUXDB_POD" -- influx query --org openegiz --token "$INFLUXDB_TOKEN" --raw "$plain_flux" 2>/dev/null \
+      | grep -qE ",${plain_temp},value_temperature_properties_value,"; then
+    plain_influx_ok=1
+    break
+  fi
+  sleep 2
+done
+if [ "$plain_influx_ok" = 1 ]; then
+  pass "plain-JSON partial single-feature update preserved feature name (temperature) in InfluxDB"
+else
+  fail "plain-JSON temperature $plain_temp did not reach InfluxDB with preserved feature name within 60 s"
+fi
+
+plain_pres_flux="from(bucket:\"default\") |> range(start:-5m) |> filter(fn:(r) => r.thingId == \"$TWIN_ID\" and r._field == \"value_pressure_properties_value\") |> last()"
+plain_pres_ok=0
+for _ in $(seq 1 30); do
+  if k exec "$INFLUXDB_POD" -- influx query --org openegiz --token "$INFLUXDB_TOKEN" --raw "$plain_pres_flux" 2>/dev/null \
+      | grep -qE ",3.14,value_pressure_properties_value,"; then
+    plain_pres_ok=1
+    break
+  fi
+  sleep 2
+done
+if [ "$plain_pres_ok" = 1 ]; then
+  pass "plain-JSON second partial update preserved feature name (pressure) in InfluxDB"
+else
+  fail "plain-JSON pressure 3.14 did not reach InfluxDB with preserved feature name within 60 s"
 fi
 
 echo "Grafana & Extended API"

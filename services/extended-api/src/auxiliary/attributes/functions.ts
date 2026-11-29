@@ -99,7 +99,7 @@ export const sameParent = (thing: DittoThing, parentId: string, isType: boolean,
  * @param thing Thing entity scheme
  * @returns Value in the parent attribute of the thing or undefined
  */
-export const getParentAttribute = (thing: DittoThing): string | TypeParentAttribute => {
+export const getParentAttribute = (thing: DittoThing): string | TypeParentAttribute | undefined => {
     return (thing.attributes && thing.attributes.hasOwnProperty(attParent)) ? { ...thing.attributes[attParent] } : undefined
 }
 

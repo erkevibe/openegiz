@@ -1,51 +1,43 @@
 #!/usr/bin/env python3
-"""Create or update the Example Mine twins in Ditto (idempotent PUTs)."""
+"""Create or update Reference Example Twins in Ditto using the OpenEgiz Python SDK."""
 
-import base64
-import json
 import os
-import ssl
 import sys
-import time
-import urllib.error
-import urllib.request
+
+_REPO_SDK = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "sdk", "python"))
+if os.path.isdir(_REPO_SDK) and _REPO_SDK not in sys.path:
+    sys.path.insert(0, _REPO_SDK)
+
+from openegiz import OpenEgizClient, OpenEgizError  # noqa: E402
 
 DITTO_URL = os.environ.get("DITTO_URL", "http://localhost:8080").rstrip("/")
 DITTO_USER = os.environ.get("DITTO_USER", "ditto")
 DITTO_PASSWORD = os.environ["DITTO_PASSWORD"]
 DITTO_CA_CERT = os.environ.get("DITTO_CA_CERT", "")
-TWINS_FILE = os.environ.get("TWINS_FILE", os.path.join(os.path.dirname(os.path.abspath(__file__)), "twins.json"))
+TWINS_FILE = os.environ.get(
+    "TWINS_FILE",
+    os.path.join(os.path.dirname(os.path.abspath(__file__)), "twins.json"),
+)
 
-AUTH = "Basic " + base64.b64encode(f"{DITTO_USER}:{DITTO_PASSWORD}".encode()).decode()
-SSL_CONTEXT = ssl.create_default_context(cafile=DITTO_CA_CERT) if DITTO_CA_CERT else None
 
-
-def put(thing_id, body):
-    request = urllib.request.Request(
-        f"{DITTO_URL}/api/2/things/{thing_id}",
-        data=json.dumps(body).encode(),
-        method="PUT",
-        headers={"Authorization": AUTH, "Content-Type": "application/json"},
+def main() -> int:
+    client = OpenEgizClient(
+        ditto_url=DITTO_URL,
+        username=DITTO_USER,
+        password=DITTO_PASSWORD,
+        ca_cert=DITTO_CA_CERT,
+        retries=20,
+        retry_delay=3.0,
     )
-    with urllib.request.urlopen(request, timeout=30, context=SSL_CONTEXT) as response:
-        return response.status
+    try:
+        results = client.apply_twins_file(TWINS_FILE, use_ditto=True)
+    except (OpenEgizError, OSError) as exc:
+        print(f"FAILED   {exc}", file=sys.stderr)
+        return 1
 
-
-def main():
-    twins = json.load(open(TWINS_FILE))
-    # The parent must exist before children reference it, so create in file order.
-    for thing_id, body in twins.items():
-        for attempt in range(20):
-            try:
-                status = put(thing_id, body)
-                print(f"{'created' if status == 201 else 'updated'}  {thing_id}")
-                break
-            except (urllib.error.URLError, TimeoutError) as exc:
-                if attempt == 19:
-                    print(f"FAILED   {thing_id}: {exc}", file=sys.stderr)
-                    return 1
-                time.sleep(3)
-    print(f"{len(twins)} twins ready in {DITTO_URL}")
+    for thing_id, status in results.items():
+        print(f"{'created' if status == 201 else 'updated'}  {thing_id}")
+    print(f"{len(results)} twins ready in {DITTO_URL}")
     return 0
 
 

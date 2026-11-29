@@ -25,10 +25,8 @@ RUN yarn build
 FROM node:22-alpine AS prod-deps
 WORKDIR /deps
 COPY package.json yarn.lock ./
-# --ignore-optional skips the MongoDB driver's native extras (kerberos,
-# client-encryption) and S3 credential providers: ditto's policies collection
-# is a plain standalone/replica-set URI. Type declarations, source maps and
-# docs are deleted: nothing at runtime resolves them.
+# --ignore-optional skips optional native extras; type declarations, source
+# maps and docs are deleted: nothing at runtime resolves them.
 RUN yarn install --frozen-lockfile --production --ignore-optional \
  && rm -rf node_modules/@types node_modules/.bin node_modules/.yarn* \
  && find node_modules \( -name '*.map' -o -name '*.md' -o -name '*.ts' \) \

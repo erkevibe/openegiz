@@ -48,7 +48,7 @@ credentials:
   extendedApiAuthToken: ""
 
 # ---------------------------------------------------------------------------
-# Storage: MongoDB (Eclipse Ditto & Extended API policy store)
+# Storage: MongoDB (Eclipse Ditto backend, cluster-internal only)
 # ---------------------------------------------------------------------------
 mongodb:
   image:
@@ -241,6 +241,8 @@ extendedApi:
     port: 8080
   auth:
     enabled: false
+  corsOrigins: ""
+  defaultPolicyIds: "default:basic_policy"
   allLogs: false
   resources:
     requests:

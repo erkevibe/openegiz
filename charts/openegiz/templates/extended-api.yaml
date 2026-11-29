@@ -35,22 +35,6 @@ spec:
       imagePullSecrets:
         {{- toYaml . | nindent 8 }}
       {{- end }}
-      initContainers:
-        # Wait for MongoDB before starting Express/Mongoose: Mongoose does not
-        # exit the process when its initial connect fails, which would leave
-        # /api/policies permanently broken if MongoDB was still starting.
-        - name: wait-for-mongodb
-          image: {{ $image | quote }}
-          imagePullPolicy: {{ .Values.extendedApi.image.pullPolicy }}
-          command:
-            - /bin/sh
-            - -ec
-            - |
-              echo "Waiting for MongoDB at {{ include "openegiz.mongodb.fullname" . }}:{{ .Values.mongodb.service.port }}..."
-              until nc -z -w 3 "{{ include "openegiz.mongodb.fullname" . }}" "{{ .Values.mongodb.service.port }}"; do
-                sleep 2
-              done
-              echo "MongoDB is reachable."
       containers:
         - name: extended-api
           image: {{ $image | quote }}
@@ -60,8 +44,6 @@ spec:
               value: {{ include "openegiz.extendedApi.fullname" . | quote }}
             - name: PORT
               value: "8080"
-            - name: MONGO_URI_POLICIES
-              value: "mongodb://{{ include "openegiz.mongodb.fullname" . }}:{{ .Values.mongodb.service.port }}/ditto"
             - name: DITTO_URI_THINGS
               value: "http://{{ include "openegiz.ditto.nginx.fullname" . }}:{{ .Values.ditto.nginx.service.port }}"
             - name: DITTO_USERNAME_API
@@ -80,6 +62,10 @@ spec:
                   key: ditto-devops-password
             - name: ALL_LOGS
               value: {{ .Values.extendedApi.allLogs | quote }}
+            - name: CORS_ORIGINS
+              value: {{ .Values.extendedApi.corsOrigins | default "" | quote }}
+            - name: DEFAULT_POLICY_IDS
+              value: {{ .Values.extendedApi.defaultPolicyIds | default "default:basic_policy" | quote }}
             - name: AUTH_ENABLED
               value: {{ .Values.extendedApi.auth.enabled | quote }}
             {{- if .Values.extendedApi.auth.enabled }}

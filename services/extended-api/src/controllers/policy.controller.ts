@@ -1,40 +1,16 @@
-import { Policy } from '../auxiliary/database/models/policy.model'
-import { Request, Response } from 'express'
+import { Request, Response } from 'express';
+import { getPolicyById, listPolicyIds } from '../auxiliary/api_calls/policies';
 
 export const policyController = {
-    getAll: async (req: Request, res: Response) => {
+    getAll: async (_req: Request, res: Response) => {
         // #swagger.tags = ['Policies']
-        try {
-            const all = await Policy.aggregate([
-                { 
-                    $sort: { 
-                        to: -1 
-                    } 
-                },
-                {
-                    $group: {
-                        _id: "$pid",
-                        manifiest: { $first: "$events.manifest" }
-                    }
-                },
-                { 
-                    $match: { 
-                        manifiest: { 
-                            $ne: "policies.events:policyDeleted"
-                        }  
-                    } 
-                }
-            ])
-
-            const allPolicies = all.map(policy => {
-                return policy._id.slice(7)
-            })
-
-            res.status(200).json(allPolicies)
-        } catch (err) {
-            res.status(400).json({
-                message: err
-            })
-        }
+        const response = await listPolicyIds();
+        res.status(response.status || 500).json(response.message);
     },
-}
+
+    getById: async (req: Request, res: Response) => {
+        // #swagger.tags = ['Policies']
+        const response = await getPolicyById(req.params.policyId);
+        res.status(response.status || 500).json(response.message);
+    },
+};
