@@ -98,30 +98,42 @@ services:
       retries: 12
       start_period: 20s
 
-  influxdb:
-    image: docker.io/library/influxdb:2.10.1-alpine
+  # Telemetry history (ADR-0009): normalized `telemetry` hypertable. The
+  # schema and the writer/reader roles come from the Helm chart's files so
+  # both deployment methods create the same database.
+  timescaledb:
+    image: docker.io/timescale/timescaledb:2.32.1-pg17
     restart: unless-stopped
     mem_limit: 512m
+    shm_size: 128m
     environment:
-      DOCKER_INFLUXDB_INIT_MODE: setup
-      DOCKER_INFLUXDB_INIT_USERNAME: admin
+      POSTGRES_DB: openegiz
+      POSTGRES_USER: postgres
       # Plain ${VAR} on purpose: a "${VAR:?hint}" next to the username trips
       # generic secret scanners. A missing .env still fails on other values.
-      DOCKER_INFLUXDB_INIT_PASSWORD: ${INFLUXDB_ADMIN_PASSWORD}
-      DOCKER_INFLUXDB_INIT_ORG: openegiz
-      DOCKER_INFLUXDB_INIT_BUCKET: default
-      DOCKER_INFLUXDB_INIT_ADMIN_TOKEN: ${INFLUXDB_TOKEN:?run make up to generate .env}
+      POSTGRES_PASSWORD: ${TIMESCALEDB_PASSWORD}
+      TELEMETRY_WRITER_PASSWORD: ${TELEMETRY_WRITER_PASSWORD:?run make up to generate .env}
+      TELEMETRY_READER_PASSWORD: ${TELEMETRY_READER_PASSWORD:?run make up to generate .env}
+      # timescaledb-tune sizes shared_buffers etc. for this limit, not the host.
+      TS_TUNE_MEMORY: 512MB
+      TS_TUNE_NUM_CPUS: "2"
+      TS_TUNE_MAX_CONNS: "50"
+      TIMESCALEDB_TELEMETRY: "off"
     ports:
-      - "${OPENEGIZ_BIND:-127.0.0.1}:${INFLUXDB_PORT:-8086}:8086"
+      - "${OPENEGIZ_BIND:-127.0.0.1}:${TIMESCALEDB_PORT:-5432}:5432"
     volumes:
-      - influxdb-data:/var/lib/influxdb2
-      - influxdb-config:/etc/influxdb2
+      - timescaledb-data:/var/lib/postgresql/data
+      - ../../charts/openegiz/files/telemetry/init-telemetry.sh:/docker-entrypoint-initdb.d/100-telemetry.sh:ro
     healthcheck:
-      test: ["CMD", "influx", "ping"]
+      # The entrypoint's temporary init server listens on the socket only, so
+      # TCP readiness means initialization has finished; the schema check
+      # (telemetry_latest is created last, in one transaction) catches an
+      # initialization that failed.
+      test: ["CMD-SHELL", "pg_isready -q -h 127.0.0.1 -U postgres -d openegiz && psql -U postgres -d openegiz -XAtc \"SELECT to_regclass('public.telemetry_latest') IS NOT NULL\" | grep -qx t"]
       interval: 10s
       timeout: 5s
       retries: 12
-      start_period: 20s
+      start_period: 30s
 
   # ------------------------------------------------------------- messaging
   mosquitto:
@@ -149,13 +161,14 @@ services:
     user: telegraf
     mem_limit: 256m
     environment:
-      INFLUXDB_TOKEN: ${INFLUXDB_TOKEN}
+      PGPASSWORD: ${TELEMETRY_WRITER_PASSWORD}
       MQTT_USERNAME: ""
       MQTT_PASSWORD: ""
     volumes:
       - ./telegraf/telegraf.conf:/etc/telegraf/telegraf.conf:ro
+      - ../../charts/openegiz/files/telemetry/normalize-twin-events.star:/etc/telegraf/normalize-twin-events.star:ro
     depends_on:
-      influxdb:
+      timescaledb:
         condition: service_healthy
       mosquitto:
         condition: service_healthy
@@ -327,7 +340,7 @@ services:
       GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?run make up to generate .env}
       # The image sets GF_PATHS_PLUGINS itself, and env beats grafana.ini.
       GF_PATHS_PLUGINS: /var/lib/grafana-plugins
-      INFLUXDB_TOKEN: ${INFLUXDB_TOKEN}
+      TELEMETRY_READER_PASSWORD: ${TELEMETRY_READER_PASSWORD}
       DITTO_PASSWORD: ${DITTO_PASSWORD}
       DITTO_DEVOPS_PASSWORD: ${DITTO_DEVOPS_PASSWORD}
       DITTO_BASIC_AUTH: ${DITTO_BASIC_AUTH}
@@ -346,7 +359,7 @@ services:
     depends_on:
       grafana-plugins:
         condition: service_completed_successfully
-      influxdb:
+      timescaledb:
         condition: service_healthy
     # The first start runs about 740 SQLite migrations before Grafana listens:
     # about 10 s on an idle machine, 1.5-3 minutes on a busy one. Checks still
@@ -374,8 +387,7 @@ services:
 
 volumes:
   mongodb-data:
-  influxdb-data:
-  influxdb-config:
+  timescaledb-data:
   mosquitto-data:
   grafana-data:
   grafana-plugins:

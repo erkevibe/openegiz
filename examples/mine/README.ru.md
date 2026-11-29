@@ -25,10 +25,10 @@ make example-mine
 ## Как идут данные
 
 ```text
-simulator.py ──MQTT telemetry/<двойник>──▶ Ditto (состояние) ──MQTT openegiz/#──▶ Telegraf ──▶ InfluxDB ──▶ Grafana
+simulator.py ──MQTT telemetry/<двойник>──▶ Ditto (состояние) ──MQTT openegiz/#──▶ Telegraf ──▶ TimescaleDB ──▶ Grafana
 ```
 
-Симулятор не обращается к Ditto или InfluxDB напрямую: он публикует в MQTT команды `modify` [протокола Ditto](https://eclipse.dev/ditto/protocol-overview.html) — так же, как это делал бы настоящий полевой шлюз.
+Симулятор не обращается к Ditto или TimescaleDB напрямую: он публикует в MQTT команды `modify` [протокола Ditto](https://eclipse.dev/ditto/protocol-overview.html) — так же, как это делал бы настоящий полевой шлюз.
 
 ## Двойники
 
@@ -39,7 +39,7 @@ simulator.py ──MQTT telemetry/<двойник>──▶ Ditto (состоя�
 | `org.openegiz.mine:truck-01`, `truck-02` | `state`, `payload`, `speed`, `route_position`, `fuel`, `trips_total` |
 | `org.openegiz.mine:crusher-01` | `state`, `throughput`, `feed_grade`, `tonnes_total` |
 
-У каждой единицы техники есть `attributes._parents = org.openegiz.mine:mine-01`: по нему приложение OpenEgiz строит иерархию, а Telegraf пишет тег `parent`. В InfluxDB feature превращается в поле `value_<feature>_properties_value` измерения `mqtt_consumer` с тегом `thingId`.
+У каждой единицы техники есть `attributes._parents = org.openegiz.mine:mine-01`: по нему приложение OpenEgiz строит иерархию, а Telegraf пишет колонку `parent`. Каждая feature попадает в таблицу `telemetry` отдельной записью с ключами `thing_id`, `feature`, `parent` и `unit`; Grafana читает её через источник данных `openegiz-telemetry` (PostgreSQL).
 
 ## Чего здесь сознательно нет
 

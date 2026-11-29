@@ -5,7 +5,7 @@
 #   Eclipse Ditto HTTP/WS API on /ditto/*, 3D Scene server on /build/*).
 # - Disables anonymous MQTT and requires generated MQTT_USERNAME / MQTT_PASSWORD
 #   across Mosquitto, Ditto connectivity, Telegraf, and Reference Examples.
-# - Unpublishes host ports for MongoDB (already internal), InfluxDB, Extended API,
+# - Unpublishes host ports for MongoDB (already internal), TimescaleDB, Extended API,
 #   Grafana, Ditto nginx, and the 3D Scene server so storage and backend APIs
 #   remain strictly internal to the container network.
 
@@ -39,7 +39,7 @@ services:
       timeout: 5s
       retries: 6
 
-  influxdb:
+  timescaledb:
     ports: !reset []
 
   mosquitto:

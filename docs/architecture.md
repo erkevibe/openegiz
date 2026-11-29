@@ -9,8 +9,8 @@ flowchart LR
     Ditto -->|Twin state and Policies| MongoDB[(MongoDB)]
     Ditto -->|Twin Events| Mosquitto
     Mosquitto -->|openegiz/#| Telegraf
-    Telegraf -->|Time-series points| InfluxDB[(InfluxDB)]
-    Grafana -->|History queries| InfluxDB
+    Telegraf -->|Telemetry records| TimescaleDB[(TimescaleDB)]
+    Grafana -->|History queries| TimescaleDB
     Grafana -->|Plugin proxy| API[Extended API]
     Grafana -->|Plugin proxy| Gateway[Ditto HTTP gateway]
     API --> Gateway
@@ -21,7 +21,7 @@ flowchart LR
 ```
 
 - Ditto stores the current attributes and features of each Twin and evaluates its Policy. The initialization job creates the baseline Policy and the MQTT source and target connections on installation.
-- Mosquitto receives Telemetry commands and delivers Twin Events to Telegraf or external subscribers. Telegraf writes history to InfluxDB in organization `openegiz`, bucket `default`.
+- Mosquitto receives Telemetry commands and delivers Twin Events to Telegraf or external subscribers. Telegraf normalizes each event into Telemetry records and writes history to TimescaleDB, database `openegiz`, table `telemetry`.
 - The Extended API aggregates Twin, Twin Type, and Policy operations for the OpenEgiz app in Grafana. The Plugin Bundle installs that app and the Unity panel before Grafana starts. The browser reaches Ditto and the Extended API through Grafana's server-side plugin proxy.
 - The browser fetches 3D Scene files separately, from a host directory in Compose or a PVC-backed server in Helm. A dashboard can pass Twin data to the panel and receive selections from the scene.
 

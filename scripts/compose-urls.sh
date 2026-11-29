@@ -26,7 +26,7 @@ TXT
   fi
   cat <<TXT
 
-  Internal-only (no host ports): MongoDB, InfluxDB, Extended API.
+  Internal-only (no host ports): MongoDB, TimescaleDB, Extended API.
 
 Credentials live in deploy/compose/.env. Check everything with: make smoke
 TXT
@@ -39,7 +39,7 @@ OpenEgiz is up.
   Grafana        http://$H:$GRAFANA_PORT        admin / $GRAFANA_ADMIN_PASSWORD
   Ditto API      http://$H:$DITTO_PORT/api/2    ditto / $DITTO_PASSWORD   (devops / $DITTO_DEVOPS_PASSWORD)
   Extended API   http://$H:$EXTENDED_API_PORT
-  InfluxDB       http://$H:$INFLUXDB_PORT        admin / $INFLUXDB_ADMIN_PASSWORD
+  TimescaleDB    postgresql://$H:$TIMESCALEDB_PORT/openegiz   postgres / $TIMESCALEDB_PASSWORD   (read-only: openegiz_reader / $TELEMETRY_READER_PASSWORD)
   MQTT           tcp://$H:$MQTT_PORT
   Unity WebGL    http://$H:$UNITY_PORT/build/<file>   (files from ./build/)
 

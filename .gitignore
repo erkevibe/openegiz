@@ -12,6 +12,8 @@ CREDENTIALS.md
 deploy/compose/.env
 # Set by `make example-mine`: compose commands then include the mine overlay
 deploy/compose/.example-mine
+# Set by `make example-opcua`: compose commands then include the OPC UA overlay
+deploy/compose/.example-opcua
 # Set by `make up-prod`: compose commands then include the Production Profile overlay
 deploy/compose/.prod
 # Optional MQTTS certificates for Mosquitto (private keys must never be committed)

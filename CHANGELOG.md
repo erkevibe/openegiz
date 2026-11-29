@@ -4,6 +4,17 @@ This file records notable changes to OpenEgiz. It follows [Keep a Changelog](htt
 
 ## [Unreleased]
 
+### Added
+
+- Normalized Telemetry schema ([ADR-0009](docs/adr/0009-normalized-telemetry-on-timescaledb.md)). Each Twin Event becomes Telemetry Records in the TimescaleDB table `telemetry`, with explicit `thing_id`, `feature`, `parent`, and `unit` dimensions and typed `value_num`, `value_str`, and `value_bool` columns. The latest value of each feature is kept in `telemetry_latest`.
+- Units defined on a Twin are attached to every record, including plain-JSON updates that carry only a value.
+- `scripts/migrate-influx-history.py` converts a v2.0.0 InfluxDB export into the new schema.
+
+### Changed
+
+- **Breaking:** TimescaleDB 2.32 (PostgreSQL 17) replaces InfluxDB 2 in the Dev and Production Profiles and in the Helm chart. Grafana uses the PostgreSQL datasource `openegiz-telemetry`, and the Example Mine dashboard, the 3D Scene guide, and the smoke tests use SQL. No Flux remains. See the [migration guide](MIGRATION.md).
+- Telegraf writes as an insert-only role, and Grafana reads as a read-only role.
+
 ## [2.0.0] - 2026-11-25
 
 ### Added

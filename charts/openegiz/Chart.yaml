@@ -15,5 +15,6 @@ keywords:
   - iot
   - eclipse-ditto
   - grafana
-  - influxdb
+  - timescaledb
+  - postgresql
   - mqtt

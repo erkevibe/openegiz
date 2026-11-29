@@ -1,4 +1,4 @@
-{{- $influxUrl := printf "http://%s:%v" (include "openegiz.influxdb.fullname" .) .Values.influxdb.service.port -}}
+{{- $timescaledbUrl := printf "%s:%v" (include "openegiz.timescaledb.fullname" .) .Values.timescaledb.service.port -}}
 {{- $dittoUrl := printf "http://%s:%v" (include "openegiz.ditto.nginx.fullname" .) .Values.ditto.nginx.service.port -}}
 {{- $extendedUrl := printf "http://%s:%v" (include "openegiz.extendedApi.fullname" .) .Values.extendedApi.service.port -}}
 {{- $grafanaIni := `[plugins]
@@ -17,21 +17,31 @@ check_for_updates = false
 transaction_retries = 100
 query_retries = 10
 ` -}}
-{{- $datasourceYaml := printf `apiVersion: 1
-datasources:
+{{- $datasourceYaml := printf `# Telemetry history (ADR-0009): TimescaleDB through Grafana's built-in
+# PostgreSQL datasource, as the read-only openegiz_reader role.
+apiVersion: 1
+deleteDatasources:
+  # Retired v2.0 datasource; dashboards query openegiz-telemetry.
   - name: openegiz
-    uid: openegiz-influxdb
-    type: influxdb
+    orgId: 1
+datasources:
+  - name: OpenEgiz Telemetry
+    uid: openegiz-telemetry
+    type: grafana-postgresql-datasource
     access: proxy
     url: %s
+    user: openegiz_reader
     isDefault: true
     jsonData:
-      version: Flux
-      organization: %s
-      defaultBucket: %s
+      database: %s
+      sslmode: disable
+      postgresVersion: 1700
+      timescaledb: true
+      maxOpenConns: 10
+      maxIdleConns: 2
     secureJsonData:
-      token: $INFLUXDB_TOKEN
-` $influxUrl .Values.influxdb.org .Values.influxdb.bucket -}}
+      password: $TELEMETRY_READER_PASSWORD
+` $timescaledbUrl .Values.timescaledb.database -}}
 {{- $pluginYaml := printf `apiVersion: 1
 apps:
   - type: ertis-opentwins-app
@@ -66,7 +76,7 @@ metadata:
 data:
   grafana.ini: |
     {{- $grafanaIni | nindent 4 }}
-  datasource-influxdb.yaml: |
+  datasource-telemetry.yaml: |
     {{- $datasourceYaml | nindent 4 }}
   plugin-openegiz-app.yaml: |
     {{- $pluginYaml | nindent 4 }}
@@ -145,11 +155,11 @@ spec:
                   key: grafana-admin-password
             - name: GF_PATHS_PLUGINS
               value: /var/lib/grafana-plugins
-            - name: INFLUXDB_TOKEN
+            - name: TELEMETRY_READER_PASSWORD
               valueFrom:
                 secretKeyRef:
                   name: {{ include "openegiz.secretName" . }}
-                  key: influxdb-token
+                  key: telemetry-reader-password
             - name: DITTO_PASSWORD
               valueFrom:
                 secretKeyRef:
@@ -176,8 +186,8 @@ spec:
               subPath: grafana.ini
               readOnly: true
             - name: config
-              mountPath: /etc/grafana/provisioning/datasources/influxdb.yaml
-              subPath: datasource-influxdb.yaml
+              mountPath: /etc/grafana/provisioning/datasources/telemetry.yaml
+              subPath: datasource-telemetry.yaml
               readOnly: true
             - name: config
               mountPath: /etc/grafana/provisioning/plugins/openegiz-app.yaml

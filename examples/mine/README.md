@@ -25,10 +25,10 @@ From then on `make down` and `make up` stop and start the mine together with the
 ## How the data flows
 
 ```text
-simulator.py ──MQTT telemetry/<twin>──▶ Ditto (twin state) ──MQTT openegiz/#──▶ Telegraf ──▶ InfluxDB ──▶ Grafana
+simulator.py ──MQTT telemetry/<twin>──▶ Ditto (twin state) ──MQTT openegiz/#──▶ Telegraf ──▶ TimescaleDB ──▶ Grafana
 ```
 
-The simulator never talks to Ditto or InfluxDB directly: it publishes [Ditto protocol](https://eclipse.dev/ditto/protocol-overview.html) `modify` commands to MQTT, exactly as a real field gateway would.
+The simulator never talks to Ditto or TimescaleDB directly: it publishes [Ditto protocol](https://eclipse.dev/ditto/protocol-overview.html) `modify` commands to MQTT, exactly as a real field gateway would.
 
 ## Twins
 
@@ -39,7 +39,7 @@ The simulator never talks to Ditto or InfluxDB directly: it publishes [Ditto pro
 | `org.openegiz.mine:truck-01`, `truck-02` | `state`, `payload`, `speed`, `route_position`, `fuel`, `trips_total` |
 | `org.openegiz.mine:crusher-01` | `state`, `throughput`, `feed_grade`, `tonnes_total` |
 
-Every equipment Twin carries `attributes._parents = org.openegiz.mine:mine-01`, which the OpenEgiz app uses for the hierarchy and Telegraf stores as the `parent` tag. In InfluxDB a feature appears as the field `value_<feature>_properties_value` on the measurement `mqtt_consumer`, tagged with `thingId`.
+Every equipment Twin carries `attributes._parents = org.openegiz.mine:mine-01`, which the OpenEgiz app uses for the hierarchy and Telegraf stores as the `parent` column. Telegraf writes each feature as a record in the `telemetry` table, keyed by `thing_id`, `feature`, `parent`, and `unit`; Grafana queries it over the `openegiz-telemetry` PostgreSQL datasource.
 
 ## Files
 

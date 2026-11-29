@@ -45,6 +45,6 @@ ERTIS attribution (services/extended-api/LICENSE). OpenEgiz maintains the source
 first-party from `v2.0.0` on (git history records every change), and
 publishes them in the platform's container images.
 
-Eclipse Ditto, Grafana, InfluxDB, Telegraf, Eclipse Mosquitto and MongoDB
+Eclipse Ditto, Grafana, TimescaleDB, Telegraf, Eclipse Mosquitto and MongoDB
 container images are pulled from their publishers at install time and are
 covered by their own licenses.

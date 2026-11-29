@@ -30,7 +30,10 @@ mongodb:
     limits:
       memory: 1Gi
 
-influxdb:
+timescaledb:
+  # timescaledb-tune sizes PostgreSQL for the container limit below.
+  tune:
+    memory: 1GB
   service:
     type: ClusterIP
   persistence:

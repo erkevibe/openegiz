@@ -38,9 +38,8 @@ The JavaScript payload mapper translates each message into an Eclipse Ditto
 
 - Sibling features on the Twin are preserved without resending them.
 - Ditto emits a `things.events:merged` Twin Event with `/features` structure, so
-  Telegraf flattens fields as `value_<feature>_properties_value` in InfluxDB
-  (preventing single-property updates from collapsing into a generic `value`
-  field).
+  Telegraf stores each feature under its own name in the `telemetry` table
+  (single-property updates never collapse into a generic `value` field).
 
 ## 2. Optional Telegraf Gateway Overlay (OPC UA & Modbus)
 
@@ -67,7 +66,7 @@ holding registers.
 
 ## 3. Simulated OPC UA Reference Example
 
-To verify the full OPC UA -> Telegraf -> MQTT -> Ditto -> InfluxDB loop locally
+To verify the full OPC UA -> Telegraf -> MQTT -> Ditto -> TimescaleDB loop locally
 without physical hardware:
 
 ```bash

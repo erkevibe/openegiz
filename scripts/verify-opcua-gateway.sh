@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Automated end-to-end verification of the simulated OPC UA -> Telegraf gateway
-# -> plain-JSON MQTT -> Eclipse Ditto -> InfluxDB pipeline.
+# -> plain-JSON MQTT -> Eclipse Ditto -> TimescaleDB pipeline.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -60,23 +60,26 @@ if [ "$ditto_ok" != 1 ]; then
 fi
 echo "ok    OPC UA -> Telegraf -> MQTT -> Ditto updated $THING"
 
-echo "Checking fresh OPC UA time-series fields in InfluxDB (since $START_TS)..."
-for field in value_temperature_c_properties_value value_pressure_bar_properties_value value_flow_m3h_properties_value; do
-  flux="from(bucket:\"default\") |> range(start: $START_TS) |> filter(fn:(r) => r.thingId == \"$THING\" and r._field == \"$field\") |> count()"
-  field_ok=0
+echo "Checking fresh OPC UA Telemetry records in TimescaleDB (since $START_TS)..."
+for feature in temperature_c pressure_bar flow_m3h; do
+  sql="SELECT count(*) FROM telemetry WHERE thing_id = '$THING' AND feature = '$feature' AND time >= '$START_TS'"
+  feature_ok=0
   for _ in $(seq 1 30); do
-    if "${COMPOSE[@]}" exec -T influxdb influx query --org openegiz --token "$INFLUXDB_TOKEN" --raw "$flux" 2>/dev/null \
-        | grep -qE ",[1-9][0-9]*,${field},"; then
-      field_ok=1
+    # shellcheck disable=SC2016 # the password is expanded inside the container
+    if "${COMPOSE[@]}" exec -T timescaledb \
+        sh -c 'PGPASSWORD="$TELEMETRY_READER_PASSWORD" exec psql -h 127.0.0.1 -U openegiz_reader -d openegiz "$@"' psql \
+        -X -A -t -c "$sql" </dev/null 2>/dev/null \
+        | grep -qE '^[1-9][0-9]*$'; then
+      feature_ok=1
       break
     fi
     sleep 2
   done
-  if [ "$field_ok" != 1 ]; then
-    echo "FAIL: OPC UA field $field did not reach InfluxDB within 60 s" >&2
+  if [ "$feature_ok" != 1 ]; then
+    echo "FAIL: OPC UA feature $feature did not reach the telemetry table within 60 s" >&2
     exit 1
   fi
-  echo "ok    InfluxDB persisted $field for $THING"
+  echo "ok    TimescaleDB stored feature $feature for $THING"
 done
 
 echo "OPC UA gateway verification passed."

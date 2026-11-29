@@ -10,8 +10,8 @@ Renders no Kubernetes resources; fails early on invalid values.
   {{- if ne .Values.mongodb.service.type "ClusterIP" -}}
     {{- fail "Production Profile requires mongodb.service.type=ClusterIP (MongoDB must remain strictly cluster-internal)" -}}
   {{- end -}}
-  {{- if ne .Values.influxdb.service.type "ClusterIP" -}}
-    {{- fail "Production Profile requires influxdb.service.type=ClusterIP (InfluxDB must remain strictly cluster-internal)" -}}
+  {{- if ne .Values.timescaledb.service.type "ClusterIP" -}}
+    {{- fail "Production Profile requires timescaledb.service.type=ClusterIP (TimescaleDB must remain strictly cluster-internal)" -}}
   {{- end -}}
   {{- if ne .Values.extendedApi.service.type "ClusterIP" -}}
     {{- fail "Production Profile requires extendedApi.service.type=ClusterIP (Extended API must remain strictly cluster-internal)" -}}
@@ -41,8 +41,9 @@ Renders no Kubernetes resources; fails early on invalid values.
   {{- $_ := required "credentials.dittoPassword is required (or set credentials.existingSecret)" .Values.credentials.dittoPassword -}}
   {{- $_ := required "credentials.dittoDevopsPassword is required (or set credentials.existingSecret)" .Values.credentials.dittoDevopsPassword -}}
   {{- $_ := required "credentials.grafanaAdminPassword is required (or set credentials.existingSecret)" .Values.credentials.grafanaAdminPassword -}}
-  {{- $_ := required "credentials.influxdbAdminPassword is required (or set credentials.existingSecret)" .Values.credentials.influxdbAdminPassword -}}
-  {{- $_ := required "credentials.influxdbToken is required (or set credentials.existingSecret)" .Values.credentials.influxdbToken -}}
+  {{- $_ := required "credentials.timescaledbPassword is required (or set credentials.existingSecret)" .Values.credentials.timescaledbPassword -}}
+  {{- $_ := required "credentials.telemetryWriterPassword is required (or set credentials.existingSecret)" .Values.credentials.telemetryWriterPassword -}}
+  {{- $_ := required "credentials.telemetryReaderPassword is required (or set credentials.existingSecret)" .Values.credentials.telemetryReaderPassword -}}
   {{- if .Values.extendedApi.auth.enabled -}}
     {{- $_ := required "credentials.extendedApiAuthToken is required when extendedApi.auth.enabled=true (or set credentials.existingSecret)" (trim .Values.credentials.extendedApiAuthToken) -}}
   {{- end -}}

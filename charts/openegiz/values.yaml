@@ -24,14 +24,14 @@ global:
   storageClass: ""
   timezone: UTC
 
-# Credentials for Ditto, Grafana, InfluxDB, Mosquitto, and Extended API.
+# Credentials for Ditto, Grafana, TimescaleDB, Mosquitto, and Extended API.
 # Either reference a pre-existing Secret (recommended for production / GitOps)
 # OR pass inline values via an untracked secrets values file.
 credentials:
   # Name of a pre-existing Secret in the release namespace.
   # Required keys:
   #   ditto-password, ditto-devops-password, grafana-admin-password,
-  #   influxdb-admin-password, influxdb-token
+  #   timescaledb-password, telemetry-writer-password, telemetry-reader-password
   # Additional keys when mosquitto.auth.enabled=true:
   #   mqtt-username, mqtt-password
   # Required shared secret key when extendedApi.auth.enabled=true:
@@ -41,8 +41,9 @@ credentials:
   dittoPassword: ""
   dittoDevopsPassword: ""
   grafanaAdminPassword: ""
-  influxdbAdminPassword: ""
-  influxdbToken: ""
+  timescaledbPassword: ""
+  telemetryWriterPassword: ""
+  telemetryReaderPassword: ""
   mqttUsername: "openegiz"
   mqttPassword: ""
   extendedApiAuthToken: ""
@@ -72,18 +73,22 @@ mongodb:
       memory: 512Mi
 
 # ---------------------------------------------------------------------------
-# Storage: InfluxDB 2 (time-series telemetry history)
+# Storage: TimescaleDB (Telemetry history, ADR-0009)
 # ---------------------------------------------------------------------------
-influxdb:
+timescaledb:
   image:
-    repository: docker.io/library/influxdb
-    tag: "2.7.12-alpine"
+    repository: docker.io/timescale/timescaledb
+    tag: "2.32.1-pg17"
     pullPolicy: IfNotPresent
-  org: openegiz
-  bucket: default
+  database: openegiz
+  # timescaledb-tune sizing, matching the Compose stack's 512 MiB limit.
+  tune:
+    memory: 512MB
+    cpus: "2"
+    maxConns: "50"
   service:
     type: ClusterIP
-    port: 8086
+    port: 5432
   persistence:
     enabled: true
     size: 5Gi
@@ -128,7 +133,7 @@ mosquitto:
       memory: 128Mi
 
 # ---------------------------------------------------------------------------
-# Messaging: Telegraf (Ditto MQTT Twin Events -> InfluxDB 2)
+# Messaging: Telegraf (Ditto MQTT Twin Events -> TimescaleDB, ADR-0009)
 # ---------------------------------------------------------------------------
 telegraf:
   image:

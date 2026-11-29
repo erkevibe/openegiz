@@ -8,7 +8,7 @@ opcua-simulator (asyncua, port 4840)
   -> telegraf-gateway (inputs.opcua -> outputs.mqtt plain-JSON)
   -> Mosquitto (devices/org.openegiz.opcua/pump-01/telemetry)
   -> Eclipse Ditto (mosquitto-plain-json-source-connection -> merge /features)
-  -> InfluxDB & Grafana
+  -> TimescaleDB (telemetry table) & Grafana
 ```
 
 ## Quickstart
@@ -21,7 +21,7 @@ make up          # or: make up-prod
 make example-opcua
 ```
 
-Verify Telemetry is flowing into Ditto and InfluxDB:
+Verify Telemetry is flowing into Ditto and the TimescaleDB `telemetry` table:
 
 ```bash
 make verify-opcua-gateway

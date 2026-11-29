@@ -76,8 +76,8 @@ Component resource names (all strictly derived from release fullname).
 {{- printf "%s-mongodb" (include "openegiz.fullname" .) -}}
 {{- end -}}
 
-{{- define "openegiz.influxdb.fullname" -}}
-{{- printf "%s-influxdb" (include "openegiz.fullname" .) -}}
+{{- define "openegiz.timescaledb.fullname" -}}
+{{- printf "%s-timescaledb" (include "openegiz.fullname" .) -}}
 {{- end -}}
 
 {{- define "openegiz.mosquitto.fullname" -}}

@@ -92,19 +92,19 @@ example-mine-stop:
 example-opcua: $(if $(wildcard $(PROD_MARKER)),up-prod,up)
 	$(COMPOSE) -f $(GATEWAY_COMPOSE) -f $(OPCUA_COMPOSE) up -d --build --wait --wait-timeout 300
 	@touch $(OPCUA_MARKER)
-	@echo "OPC UA Reference Example running: org.openegiz.opcua:pump-01 -> Telegraf -> Ditto -> InfluxDB"
+	@echo "OPC UA Reference Example running: org.openegiz.opcua:pump-01 -> Telegraf -> Ditto -> TimescaleDB"
 
 ## Stop the simulated OPC UA server and Telegraf gateway (twins and data stay)
 example-opcua-stop:
 	$(COMPOSE) -f $(GATEWAY_COMPOSE) -f $(OPCUA_COMPOSE) stop telegraf-gateway opcua-simulator
 
-## Verify simulated OPC UA -> Telegraf -> MQTT -> Ditto -> InfluxDB end-to-end
+## Verify simulated OPC UA -> Telegraf -> MQTT -> Ditto -> TimescaleDB end-to-end
 verify-opcua-gateway:
 	@bash scripts/verify-opcua-gateway.sh
 
 ## Stop the platform and DELETE all its data and credentials
 clean:
-	docker compose -p openegiz down -v --remove-orphans
+	docker compose -p $${COMPOSE_PROJECT_NAME:-openegiz} down -v --remove-orphans
 	rm -f deploy/compose/.env $(MINE_MARKER) $(OPCUA_MARKER) $(PROD_MARKER)
 
 # ---------------------------------------------------------------------------
@@ -199,6 +199,7 @@ lint:
 	python3 scripts/check-compose-profiles.py
 	python3 scripts/test-compose-prod-cli.py
 	python3 -m unittest discover -s sdk/python/tests -v
+	python3 -m unittest scripts/test_migrate_influx_history.py
 	@# Every compose image must be pinned to an exact x.y.z version (no
 	@# :latest, no floating major.minor tags).
 	@bash scripts/compose-pinned-images.sh deploy/compose/docker-compose.yml

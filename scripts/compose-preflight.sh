@@ -94,7 +94,7 @@ if [ -z "$ours" ]; then
       vars+=(MQTTS_PORT)
     fi
   else
-    vars=(GRAFANA_PORT DITTO_PORT EXTENDED_API_PORT UNITY_PORT INFLUXDB_PORT MQTT_PORT)
+    vars=(GRAFANA_PORT DITTO_PORT EXTENDED_API_PORT UNITY_PORT TIMESCALEDB_PORT MQTT_PORT)
   fi
   busy=()
   for var in "${vars[@]}"; do

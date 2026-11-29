@@ -18,6 +18,10 @@ _Avoid_: Blueprint, model, class, schema
 Time-stamped measurements emitted by a physical asset or simulator to update a Twin's state and populate historical series.
 _Avoid_: Sensor data, metrics, payload
 
+**Telemetry Record**:
+One time-stamped value of one Twin feature in time-series history, keyed by Twin ID (`thing_id`), `feature`, optional `parent`, and optional `unit`, with the value in exactly one typed column (`value_num`, `value_str`, or `value_bool`). Telemetry Records live in the `telemetry` table, the latest per feature in `telemetry_latest`, and are queried with SQL through the `openegiz-telemetry` datasource (ADR-0009).
+_Avoid_: Point, metric, sample, field
+
 **Twin Event**:
 A state-change notification emitted by the platform whenever a Twin is modified, consumed by time-series storage and external subscribers.
 _Avoid_: Webhook, alert, log

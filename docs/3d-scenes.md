@@ -23,23 +23,20 @@ Compose serves the local directory. Helm uploads files to the 3D Scene server's 
 1. Add a visualization of type **Unity**. Under **Unity model**, choose **External links** and paste the four file URLs.
 2. Add the following query to return a `thingId` column and a row per Twin.
 
-   ```flux
-   import "types"
-
-   from(bucket: "default")
-     |> range(start: -1m)
-     |> filter(fn: (r) => r["_measurement"] == "mqtt_consumer" and r["_field"] =~ /_properties_value$/)
-     |> filter(fn: (r) => types.isNumeric(v: r._value))
-     |> group(columns: ["thingId", "_field"])
-     |> last()
-     |> group(columns: ["thingId"])
-     |> pivot(rowKey: ["thingId"], columnKey: ["_field"], valueColumn: "_value")
+   ```sql
+   SELECT thing_id AS "thingId",
+          max(value_num) FILTER (WHERE feature = 'voltage_v') AS voltage_v,
+          max(value_num) FILTER (WHERE feature = 'current_a') AS current_a,
+          max(value_num) FILTER (WHERE feature = 'active_power_kw') AS active_power_kw
+   FROM telemetry_latest
+   WHERE thing_id LIKE 'org.openegiz:oven-%'
+   GROUP BY thing_id
    ```
 
-   For text fields, use a separate query with `types.isType(v: r._value, type: "string")` in place of the numeric filter.
+   List one `max(...) FILTER (WHERE feature = ...)` column per feature, using the Example Oven features `voltage_v`, `current_a`, `active_power_kw`, and `power_factor`. For text features, select `max(value_str) FILTER (...)` in the same way.
 3. Under **Send data to Unity**, choose **Send data to GameObjects by ID column** with ID column `thingId` and function `SetValues`.
 
-Name each active GameObject after its Twin ID, such as `org.openegiz:oven-01`. The panel calls `SendMessage(<thingId>, "SetValues", json)` on dashboard refresh. The receiver takes a JSON string with a `series` object such as `{"series":{"value_temperature_properties_value":182.5}}`. Multiple rows with overlapping columns can make `series` an array. Use a JSON parser that supports dynamic property names, such as Newtonsoft JSON. If the receiver is missing, check the browser console and verify the GameObject name and method. The panel sends frames from every query and skips sending while in panel edit mode.
+Name each active GameObject after its Twin ID, such as `org.openegiz:oven-01`. The panel calls `SendMessage(<thingId>, "SetValues", json)` on dashboard refresh. The receiver takes a JSON string with a `series` object such as `{"series":{"voltage_v":221.4}}`. Multiple rows with overlapping columns can make `series` an array. Use a JSON parser that supports dynamic property names, such as Newtonsoft JSON. If the receiver is missing, check the browser console and verify the GameObject name and method. The panel sends frames from every query and skips sending while in panel edit mode.
 
 To filter a dashboard after selecting a scene object, map a scene event to an existing dashboard variable under **Receive data from Unity**. Add the following event dispatcher to a WebGL JavaScript plugin such as `Assets/Plugins/WebGL/Grafana.jslib`.
 

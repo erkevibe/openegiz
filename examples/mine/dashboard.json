@@ -14,15 +14,15 @@
     "from": "now-15m",
     "to": "now"
   },
-  "description": "Baseline digital mine on OpenEgiz: one excavator, two haul trucks, a crusher. Data comes from examples/mine/simulator.py via MQTT -> Ditto -> Telegraf -> InfluxDB.",
+  "description": "Baseline digital mine on OpenEgiz: one excavator, two haul trucks, a crusher. Data comes from examples/mine/simulator.py via MQTT -> Ditto -> Telegraf -> TimescaleDB.",
   "panels": [
     {
       "id": 1,
       "type": "stat",
       "title": "Ore delivered to crusher",
       "datasource": {
-        "type": "influxdb",
-        "uid": "openegiz-influxdb"
+        "type": "grafana-postgresql-datasource",
+        "uid": "openegiz-telemetry"
       },
       "gridPos": {
         "x": 0,
@@ -57,10 +57,13 @@
         {
           "refId": "A",
           "datasource": {
-            "type": "influxdb",
-            "uid": "openegiz-influxdb"
+            "type": "grafana-postgresql-datasource",
+            "uid": "openegiz-telemetry"
           },
-          "query": "from(bucket: \"default\")\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r.thingId == \"org.openegiz.mine:crusher-01\" and r._field == \"value_tonnes_total_properties_value\")\n  |> keep(columns: [\"_time\", \"_value\"])"
+          "editorMode": "code",
+          "rawQuery": true,
+          "format": "time_series",
+          "rawSql": "SELECT time, value_num AS \"tonnes_total\" FROM telemetry WHERE thing_id = 'org.openegiz.mine:crusher-01' AND feature = 'tonnes_total' AND $__timeFilter(time) ORDER BY time"
         }
       ]
     },
@@ -69,8 +72,8 @@
       "type": "stat",
       "title": "Average feed grade, % Cu",
       "datasource": {
-        "type": "influxdb",
-        "uid": "openegiz-influxdb"
+        "type": "grafana-postgresql-datasource",
+        "uid": "openegiz-telemetry"
       },
       "gridPos": {
         "x": 6,
@@ -105,10 +108,13 @@
         {
           "refId": "A",
           "datasource": {
-            "type": "influxdb",
-            "uid": "openegiz-influxdb"
+            "type": "grafana-postgresql-datasource",
+            "uid": "openegiz-telemetry"
           },
-          "query": "from(bucket: \"default\")\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r.thingId == \"org.openegiz.mine:crusher-01\" and r._field == \"value_feed_grade_properties_value\")\n  |> keep(columns: [\"_time\", \"_value\"])"
+          "editorMode": "code",
+          "rawQuery": true,
+          "format": "time_series",
+          "rawSql": "SELECT time, value_num AS \"feed_grade\" FROM telemetry WHERE thing_id = 'org.openegiz.mine:crusher-01' AND feature = 'feed_grade' AND $__timeFilter(time) ORDER BY time"
         }
       ]
     },
@@ -117,8 +123,8 @@
       "type": "stat",
       "title": "Crusher throughput, t/h (last hour)",
       "datasource": {
-        "type": "influxdb",
-        "uid": "openegiz-influxdb"
+        "type": "grafana-postgresql-datasource",
+        "uid": "openegiz-telemetry"
       },
       "gridPos": {
         "x": 12,
@@ -153,10 +159,13 @@
         {
           "refId": "A",
           "datasource": {
-            "type": "influxdb",
-            "uid": "openegiz-influxdb"
+            "type": "grafana-postgresql-datasource",
+            "uid": "openegiz-telemetry"
           },
-          "query": "from(bucket: \"default\")\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r.thingId == \"org.openegiz.mine:crusher-01\" and r._field == \"value_throughput_properties_value\")\n  |> keep(columns: [\"_time\", \"_value\"])"
+          "editorMode": "code",
+          "rawQuery": true,
+          "format": "time_series",
+          "rawSql": "SELECT time, value_num AS \"throughput\" FROM telemetry WHERE thing_id = 'org.openegiz.mine:crusher-01' AND feature = 'throughput' AND $__timeFilter(time) ORDER BY time"
         }
       ]
     },
@@ -165,8 +174,8 @@
       "type": "stat",
       "title": "Trucks on the road",
       "datasource": {
-        "type": "influxdb",
-        "uid": "openegiz-influxdb"
+        "type": "grafana-postgresql-datasource",
+        "uid": "openegiz-telemetry"
       },
       "gridPos": {
         "x": 18,
@@ -201,10 +210,13 @@
         {
           "refId": "A",
           "datasource": {
-            "type": "influxdb",
-            "uid": "openegiz-influxdb"
+            "type": "grafana-postgresql-datasource",
+            "uid": "openegiz-telemetry"
           },
-          "query": "from(bucket: \"default\")\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r.thingId == \"org.openegiz.mine:mine-01\" and r._field == \"value_trucks_hauling_properties_value\")\n  |> keep(columns: [\"_time\", \"_value\"])"
+          "editorMode": "code",
+          "rawQuery": true,
+          "format": "time_series",
+          "rawSql": "SELECT time, value_num AS \"trucks_hauling\" FROM telemetry WHERE thing_id = 'org.openegiz.mine:mine-01' AND feature = 'trucks_hauling' AND $__timeFilter(time) ORDER BY time"
         }
       ]
     },
@@ -213,8 +225,8 @@
       "type": "timeseries",
       "title": "Truck position on the haul road (0 = excavator, 3.2 km = crusher)",
       "datasource": {
-        "type": "influxdb",
-        "uid": "openegiz-influxdb"
+        "type": "grafana-postgresql-datasource",
+        "uid": "openegiz-telemetry"
       },
       "gridPos": {
         "x": 0,
@@ -246,10 +258,13 @@
         {
           "refId": "A",
           "datasource": {
-            "type": "influxdb",
-            "uid": "openegiz-influxdb"
+            "type": "grafana-postgresql-datasource",
+            "uid": "openegiz-telemetry"
           },
-          "query": "from(bucket: \"default\")\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r.thingId =~ /^org\\.openegiz\\.mine:truck-/ and r._field == \"value_route_position_properties_value\")\n  |> map(fn: (r) => ({_time: r._time, _value: r._value, twin: r.thingId}))\n  |> group(columns: [\"twin\"])\n  |> aggregateWindow(every: v.windowPeriod, fn: last, createEmpty: false)"
+          "editorMode": "code",
+          "rawQuery": true,
+          "format": "time_series",
+          "rawSql": "SELECT time_bucket('$__interval', time) AS time, thing_id AS metric, last(value_num, time) AS value FROM telemetry WHERE thing_id LIKE 'org.openegiz.mine:truck-%' AND feature = 'route_position' AND $__timeFilter(time) GROUP BY 1, 2 ORDER BY 1"
         }
       ]
     },
@@ -258,8 +273,8 @@
       "type": "timeseries",
       "title": "Truck payload",
       "datasource": {
-        "type": "influxdb",
-        "uid": "openegiz-influxdb"
+        "type": "grafana-postgresql-datasource",
+        "uid": "openegiz-telemetry"
       },
       "gridPos": {
         "x": 12,
@@ -292,10 +307,13 @@
         {
           "refId": "A",
           "datasource": {
-            "type": "influxdb",
-            "uid": "openegiz-influxdb"
+            "type": "grafana-postgresql-datasource",
+            "uid": "openegiz-telemetry"
           },
-          "query": "from(bucket: \"default\")\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r.thingId =~ /^org\\.openegiz\\.mine:truck-/ and r._field == \"value_payload_properties_value\")\n  |> map(fn: (r) => ({_time: r._time, _value: r._value, twin: r.thingId}))\n  |> group(columns: [\"twin\"])\n  |> aggregateWindow(every: v.windowPeriod, fn: last, createEmpty: false)"
+          "editorMode": "code",
+          "rawQuery": true,
+          "format": "time_series",
+          "rawSql": "SELECT time_bucket('$__interval', time) AS time, thing_id AS metric, last(value_num, time) AS value FROM telemetry WHERE thing_id LIKE 'org.openegiz.mine:truck-%' AND feature = 'payload' AND $__timeFilter(time) GROUP BY 1, 2 ORDER BY 1"
         }
       ]
     },
@@ -304,8 +322,8 @@
       "type": "timeseries",
       "title": "Ore grade at the excavator face, % Cu",
       "datasource": {
-        "type": "influxdb",
-        "uid": "openegiz-influxdb"
+        "type": "grafana-postgresql-datasource",
+        "uid": "openegiz-telemetry"
       },
       "gridPos": {
         "x": 0,
@@ -337,10 +355,13 @@
         {
           "refId": "A",
           "datasource": {
-            "type": "influxdb",
-            "uid": "openegiz-influxdb"
+            "type": "grafana-postgresql-datasource",
+            "uid": "openegiz-telemetry"
           },
-          "query": "from(bucket: \"default\")\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r.thingId == \"org.openegiz.mine:excavator-01\" and r._field == \"value_face_grade_properties_value\")\n  |> map(fn: (r) => ({_time: r._time, _value: r._value, twin: r.thingId}))\n  |> group(columns: [\"twin\"])\n  |> aggregateWindow(every: v.windowPeriod, fn: last, createEmpty: false)"
+          "editorMode": "code",
+          "rawQuery": true,
+          "format": "time_series",
+          "rawSql": "SELECT time_bucket('$__interval', time) AS time, thing_id AS metric, last(value_num, time) AS value FROM telemetry WHERE thing_id = 'org.openegiz.mine:excavator-01' AND feature = 'face_grade' AND $__timeFilter(time) GROUP BY 1, 2 ORDER BY 1"
         }
       ]
     },
@@ -349,8 +370,8 @@
       "type": "timeseries",
       "title": "Truck fuel",
       "datasource": {
-        "type": "influxdb",
-        "uid": "openegiz-influxdb"
+        "type": "grafana-postgresql-datasource",
+        "uid": "openegiz-telemetry"
       },
       "gridPos": {
         "x": 12,
@@ -382,10 +403,13 @@
         {
           "refId": "A",
           "datasource": {
-            "type": "influxdb",
-            "uid": "openegiz-influxdb"
+            "type": "grafana-postgresql-datasource",
+            "uid": "openegiz-telemetry"
           },
-          "query": "from(bucket: \"default\")\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r.thingId =~ /^org\\.openegiz\\.mine:truck-/ and r._field == \"value_fuel_properties_value\")\n  |> map(fn: (r) => ({_time: r._time, _value: r._value, twin: r.thingId}))\n  |> group(columns: [\"twin\"])\n  |> aggregateWindow(every: v.windowPeriod, fn: last, createEmpty: false)"
+          "editorMode": "code",
+          "rawQuery": true,
+          "format": "time_series",
+          "rawSql": "SELECT time_bucket('$__interval', time) AS time, thing_id AS metric, last(value_num, time) AS value FROM telemetry WHERE thing_id LIKE 'org.openegiz.mine:truck-%' AND feature = 'fuel' AND $__timeFilter(time) GROUP BY 1, 2 ORDER BY 1"
         }
       ]
     },
@@ -394,8 +418,8 @@
       "type": "table",
       "title": "Fleet status",
       "datasource": {
-        "type": "influxdb",
-        "uid": "openegiz-influxdb"
+        "type": "grafana-postgresql-datasource",
+        "uid": "openegiz-telemetry"
       },
       "gridPos": {
         "x": 0,
@@ -451,28 +475,16 @@
         {
           "refId": "A",
           "datasource": {
-            "type": "influxdb",
-            "uid": "openegiz-influxdb"
+            "type": "grafana-postgresql-datasource",
+            "uid": "openegiz-telemetry"
           },
-          "query": "import \"strings\"\nfrom(bucket: \"default\")\n  |> range(start: -15m)\n  |> filter(fn: (r) => r.thingId =~ /^org\\.openegiz\\.mine:truck-/ and r._field =~ /^value_(state)_properties_value$/)\n  |> last()\n  |> map(fn: (r) => ({thingId: r.thingId, _value: r._value, _field: strings.trimSuffix(v: strings.trimPrefix(v: r._field, prefix: \"value_\"), suffix: \"_properties_value\")}))\n  |> group(columns: [\"thingId\"])\n  |> pivot(rowKey: [\"thingId\"], columnKey: [\"_field\"], valueColumn: \"_value\")\n  |> group()"
-        },
-        {
-          "refId": "B",
-          "datasource": {
-            "type": "influxdb",
-            "uid": "openegiz-influxdb"
-          },
-          "query": "import \"strings\"\nfrom(bucket: \"default\")\n  |> range(start: -15m)\n  |> filter(fn: (r) => r.thingId =~ /^org\\.openegiz\\.mine:truck-/ and r._field =~ /^value_(payload|speed|fuel|trips_total)_properties_value$/)\n  |> last()\n  |> map(fn: (r) => ({thingId: r.thingId, _value: r._value, _field: strings.trimSuffix(v: strings.trimPrefix(v: r._field, prefix: \"value_\"), suffix: \"_properties_value\")}))\n  |> group(columns: [\"thingId\"])\n  |> pivot(rowKey: [\"thingId\"], columnKey: [\"_field\"], valueColumn: \"_value\")\n  |> group()"
+          "editorMode": "code",
+          "rawQuery": true,
+          "format": "table",
+          "rawSql": "SELECT thing_id AS \"thingId\", max(value_str) FILTER (WHERE feature = 'state') AS state, max(value_num) FILTER (WHERE feature = 'payload') AS payload, max(value_num) FILTER (WHERE feature = 'speed') AS speed, max(value_num) FILTER (WHERE feature = 'fuel') AS fuel, max(value_num) FILTER (WHERE feature = 'trips_total') AS trips_total FROM telemetry_latest WHERE thing_id LIKE 'org.openegiz.mine:truck-%' GROUP BY thing_id ORDER BY thing_id"
         }
       ],
       "transformations": [
-        {
-          "id": "joinByField",
-          "options": {
-            "byField": "thingId",
-            "mode": "outer"
-          }
-        },
         {
           "id": "organize",
           "options": {
@@ -485,7 +497,6 @@
               "trips_total": 5
             },
             "renameByName": {
-              "thingId": "twin",
               "trips_total": "trips"
             }
           }

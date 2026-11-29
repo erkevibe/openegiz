@@ -1,0 +1,24 @@
+# Telemetry history (ADR-0009): TimescaleDB through Grafana's built-in
+# PostgreSQL datasource, as the read-only openegiz_reader role.
+apiVersion: 1
+deleteDatasources:
+  # Retired v2.0 InfluxDB/Flux datasource; dashboards query openegiz-telemetry.
+  - name: openegiz
+    orgId: 1
+datasources:
+  - name: OpenEgiz Telemetry
+    uid: openegiz-telemetry
+    type: grafana-postgresql-datasource
+    access: proxy
+    url: timescaledb:5432
+    user: openegiz_reader
+    isDefault: true
+    jsonData:
+      database: openegiz
+      sslmode: disable
+      postgresVersion: 1700
+      timescaledb: true
+      maxOpenConns: 10
+      maxIdleConns: 2
+    secureJsonData:
+      password: $TELEMETRY_READER_PASSWORD

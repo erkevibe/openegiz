@@ -168,8 +168,9 @@ jobs:
             --from-literal=ditto-password=ci-ditto-pass \
             --from-literal=ditto-devops-password=ci-devops-pass \
             --from-literal=grafana-admin-password=ci-grafana-pass \
-            --from-literal=influxdb-admin-password=ci-influx-pass \
-            --from-literal=influxdb-token=ci-influx-token-0123456789abcdef \
+            --from-literal=timescaledb-password=ci-timescale-pass \
+            --from-literal=telemetry-writer-password=ci-writer-pass \
+            --from-literal=telemetry-reader-password=ci-reader-pass \
             --from-literal=mqtt-username=openegiz \
             --from-literal=mqtt-password=ci-mqtt-pass
           helm upgrade --install "$REL" charts/openegiz -n "$NS" \
@@ -179,7 +180,7 @@ jobs:
             --set extendedApi.image.tag=ci \
             --set grafana.pluginsImage.tag=ci \
             --set mongodb.persistence.size=1Gi \
-            --set influxdb.persistence.size=1Gi \
+            --set timescaledb.persistence.size=1Gi \
             --set grafana.persistence.size=1Gi \
             --set sceneServer.persistence.size=1Gi \
             --wait --timeout=12m
@@ -203,7 +204,7 @@ jobs:
             --set extendedApi.image.tag=ci \
             --set grafana.pluginsImage.tag=ci \
             --set mongodb.persistence.size=1Gi \
-            --set influxdb.persistence.size=1Gi \
+            --set timescaledb.persistence.size=1Gi \
             --set grafana.persistence.size=1Gi \
             --set sceneServer.persistence.size=1Gi \
             --wait --timeout=10m

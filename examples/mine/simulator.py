@@ -10,7 +10,7 @@ A deliberately small open-pit haul cycle that drives the twins in twins.json:
 Every tick it publishes the twins' features over MQTT using the OpenEgiz Python
 SDK's plain-JSON Telemetry path (topic devices/<namespace>/<thing-name>/telemetry);
 Eclipse Ditto maps the plain JSON into feature merge commands and the platform's
-pipeline carries Twin Events on to InfluxDB and Grafana. Pass --ditto-protocol to
+pipeline carries Twin Events on to TimescaleDB and Grafana. Pass --ditto-protocol to
 use the legacy telemetry/<thing-id> Ditto protocol envelope instead.
 """
 

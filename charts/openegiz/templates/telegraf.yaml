@@ -1,5 +1,6 @@
-{{- $influxUrl := printf "http://%s:%v" (include "openegiz.influxdb.fullname" .) .Values.influxdb.service.port -}}
+{{- $pgHost := include "openegiz.timescaledb.fullname" . -}}
 {{- $mqttUrl := printf "tcp://%s:%v" (include "openegiz.mosquitto.fullname" .) .Values.mosquitto.service.port -}}
+{{- $starlark := .Files.Get "files/telemetry/normalize-twin-events.star" -}}
 {{- $telegrafConf := printf `[agent]
   interval = "10s"
   round_interval = true
@@ -11,46 +12,31 @@
   precision = ""
   omit_hostname = true
 
-[[outputs.influxdb_v2]]
-  urls = ["%s"]
-  token = "${INFLUXDB_TOKEN}"
-  organization = "%s"
-  bucket = "%s"
-  timeout = "120s"
+[[outputs.postgresql]]
+  # The password comes from PGPASSWORD in the environment, so any characters
+  # are safe (a connection-string value would break on spaces or quotes).
+  connection = "host=%s port=%v dbname=%s user=openegiz_writer sslmode=disable"
+  namepass = ["telemetry"]
+  # The schema is owned by init-telemetry.sh; never let Telegraf create or
+  # alter tables (the writer role cannot anyway).
+  create_templates = []
+  add_column_templates = []
+  timestamp_column_name = "time"
+  timestamp_column_type = "timestamp with time zone"
 
 [[inputs.mqtt_consumer]]
   servers = ["%s"]
-  topics = ["%s/#"]
+  topics = ["%s/twin/events/#"]
   qos = 1
-%s  data_format = "json_v2"
-  [[inputs.mqtt_consumer.json_v2]]
-    [[inputs.mqtt_consumer.json_v2.tag]]
-      path = "extra.attributes._parents"
-      rename = "parent"
-      optional = true
-    [[inputs.mqtt_consumer.json_v2.tag]]
-      path = "extra.thingId"
-      rename = "thingId"
-    [[inputs.mqtt_consumer.json_v2.tag]]
-      path = "headers.ditto-originator"
-      rename = "originator"
-      optional = true
-    [[inputs.mqtt_consumer.json_v2.tag]]
-      path = "headers.correlation-id"
-      rename = "correlationId"
-      optional = true
-    [[inputs.mqtt_consumer.json_v2.tag]]
-      path = "extra.features.idSimulationRun.properties.value"
-      rename = "idSimulationRun"
-      optional = true
-    [[inputs.mqtt_consumer.json_v2.object]]
-      path = "{value}"
-      optional = true
-      excluded_keys = ["value_thingId", "value_policyId", "value_attributes", "value_features"]
-    [[inputs.mqtt_consumer.json_v2.object]]
-      path = '{"value":value.features}'
-      optional = true
-` $influxUrl .Values.influxdb.org .Values.influxdb.bucket $mqttUrl .Values.telegraf.topicPrefix (ternary "  username = \"${MQTT_USERNAME}\"\n  password = \"${MQTT_PASSWORD}\"\n" "" .Values.mosquitto.auth.enabled) -}}
+%s  topic_tag = ""
+  # The raw Twin Event JSON; normalize-twin-events.star parses it.
+  data_format = "value"
+  data_type = "string"
+
+[[processors.starlark]]
+  namepass = ["mqtt_consumer"]
+  script = "/etc/telegraf/normalize-twin-events.star"
+` $pgHost .Values.timescaledb.service.port .Values.timescaledb.database $mqttUrl .Values.telegraf.topicPrefix (ternary "  username = \"${MQTT_USERNAME}\"\n  password = \"${MQTT_PASSWORD}\"\n" "" .Values.mosquitto.auth.enabled) -}}
 apiVersion: v1
 kind: ConfigMap
 metadata:
@@ -60,6 +46,8 @@ metadata:
 data:
   telegraf.conf: |
     {{- $telegrafConf | nindent 4 }}
+  normalize-twin-events.star: |
+    {{- $starlark | nindent 4 }}
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -77,7 +65,7 @@ spec:
       labels:
         {{- include "openegiz.componentLabels" (dict "context" . "component" "telegraf") | nindent 8 }}
       annotations:
-        checksum/config: {{ $telegrafConf | sha256sum }}
+        checksum/config: {{ printf "%s%s" $telegrafConf $starlark | sha256sum }}
     spec:
       {{- with .Values.global.imagePullSecrets }}
       imagePullSecrets:
@@ -94,11 +82,11 @@ spec:
           image: "{{ .Values.telegraf.image.repository }}:{{ .Values.telegraf.image.tag }}"
           imagePullPolicy: {{ .Values.telegraf.image.pullPolicy }}
           env:
-            - name: INFLUXDB_TOKEN
+            - name: PGPASSWORD
               valueFrom:
                 secretKeyRef:
                   name: {{ include "openegiz.secretName" . }}
-                  key: influxdb-token
+                  key: telemetry-writer-password
             {{- if .Values.mosquitto.auth.enabled }}
             - name: MQTT_USERNAME
               valueFrom:
@@ -115,6 +103,10 @@ spec:
             - name: config
               mountPath: /etc/telegraf/telegraf.conf
               subPath: telegraf.conf
+              readOnly: true
+            - name: config
+              mountPath: /etc/telegraf/normalize-twin-events.star
+              subPath: normalize-twin-events.star
               readOnly: true
           resources:
             {{- toYaml .Values.telegraf.resources | nindent 12 }}

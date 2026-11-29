@@ -1,0 +1,161 @@
+{{- $initScript := .Files.Get "files/telemetry/init-telemetry.sh" -}}
+{{- $healthcheck := `pg_isready -q -h 127.0.0.1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" &&
+psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -XAtc "SELECT to_regclass('public.telemetry_latest') IS NOT NULL" | grep -qx t` -}}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "openegiz.timescaledb.fullname" . }}-init
+  labels:
+    {{- include "openegiz.componentLabels" (dict "context" . "component" "timescaledb") | nindent 4 }}
+data:
+  init-telemetry.sh: |
+    {{- $initScript | nindent 4 }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "openegiz.timescaledb.fullname" . }}
+  labels:
+    {{- include "openegiz.componentLabels" (dict "context" . "component" "timescaledb") | nindent 4 }}
+spec:
+  type: {{ .Values.timescaledb.service.type }}
+  ports:
+    - name: postgres
+      port: {{ .Values.timescaledb.service.port }}
+      targetPort: postgres
+      protocol: TCP
+  selector:
+    {{- include "openegiz.componentSelectorLabels" (dict "context" . "component" "timescaledb") | nindent 4 }}
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: {{ include "openegiz.timescaledb.fullname" . }}
+  labels:
+    {{- include "openegiz.componentLabels" (dict "context" . "component" "timescaledb") | nindent 4 }}
+spec:
+  serviceName: {{ include "openegiz.timescaledb.fullname" . }}
+  replicas: 1
+  selector:
+    matchLabels:
+      {{- include "openegiz.componentSelectorLabels" (dict "context" . "component" "timescaledb") | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "openegiz.componentLabels" (dict "context" . "component" "timescaledb") | nindent 8 }}
+      annotations:
+        checksum/init: {{ $initScript | sha256sum }}
+    spec:
+      {{- with .Values.global.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        # The image's postgres account is uid/gid 70.
+        fsGroup: 70
+      containers:
+        - name: timescaledb
+          image: "{{ .Values.timescaledb.image.repository }}:{{ .Values.timescaledb.image.tag }}"
+          imagePullPolicy: {{ .Values.timescaledb.image.pullPolicy }}
+          env:
+            - name: POSTGRES_DB
+              value: {{ .Values.timescaledb.database | quote }}
+            - name: POSTGRES_USER
+              value: postgres
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "openegiz.secretName" . }}
+                  key: timescaledb-password
+            - name: TELEMETRY_WRITER_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "openegiz.secretName" . }}
+                  key: telemetry-writer-password
+            - name: TELEMETRY_READER_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "openegiz.secretName" . }}
+                  key: telemetry-reader-password
+            # timescaledb-tune sizes shared_buffers etc. for these values,
+            # not the host.
+            - name: TS_TUNE_MEMORY
+              value: {{ .Values.timescaledb.tune.memory | quote }}
+            - name: TS_TUNE_NUM_CPUS
+              value: {{ .Values.timescaledb.tune.cpus | quote }}
+            - name: TS_TUNE_MAX_CONNS
+              value: {{ .Values.timescaledb.tune.maxConns | quote }}
+            - name: TIMESCALEDB_TELEMETRY
+              value: "off"
+            # A PVC root contains lost+found, so the cluster lives one level down.
+            - name: PGDATA
+              value: /var/lib/postgresql/data/pgdata
+          ports:
+            - name: postgres
+              containerPort: 5432
+              protocol: TCP
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/postgresql/data
+            - name: shm
+              mountPath: /dev/shm
+            - name: init
+              mountPath: /docker-entrypoint-initdb.d/100-telemetry.sh
+              subPath: init-telemetry.sh
+              readOnly: true
+          startupProbe:
+            exec:
+              command:
+                - sh
+                - -ec
+                - {{ $healthcheck | quote }}
+            periodSeconds: 5
+            timeoutSeconds: 5
+            failureThreshold: 30
+          readinessProbe:
+            exec:
+              command:
+                - sh
+                - -ec
+                - {{ $healthcheck | quote }}
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 6
+          livenessProbe:
+            exec:
+              command:
+                - sh
+                - -ec
+                - {{ $healthcheck | quote }}
+            periodSeconds: 15
+            timeoutSeconds: 5
+            failureThreshold: 6
+          resources:
+            {{- toYaml .Values.timescaledb.resources | nindent 12 }}
+      volumes:
+        - name: init
+          configMap:
+            name: {{ include "openegiz.timescaledb.fullname" . }}-init
+            defaultMode: 0555
+        - name: shm
+          emptyDir:
+            medium: Memory
+            sizeLimit: 128Mi
+        {{- if not .Values.timescaledb.persistence.enabled }}
+        - name: data
+          emptyDir: {}
+        {{- end }}
+  {{- if .Values.timescaledb.persistence.enabled }}
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+        labels:
+          {{- include "openegiz.componentLabels" (dict "context" . "component" "timescaledb") | nindent 10 }}
+      spec:
+        accessModes:
+          {{- toYaml .Values.timescaledb.persistence.accessModes | nindent 10 }}
+        {{- include "openegiz.storageClass" (dict "context" . "storageClass" .Values.timescaledb.persistence.storageClass) | nindent 8 }}
+        resources:
+          requests:
+            storage: {{ .Values.timescaledb.persistence.size }}
+  {{- end }}

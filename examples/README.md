@@ -1,6 +1,6 @@
 # Reference Examples
 
-Three self-contained industrial Reference Examples ship with OpenEgiz to demonstrate and verify end-to-end Telemetry ingestion (plain-JSON and OPC UA via Telegraf), Twin state management via the Python SDK, time-series history, and Grafana dashboards:
+Three self-contained industrial Reference Examples ship with OpenEgiz to demonstrate and verify end-to-end Telemetry ingestion (plain-JSON and OPC UA via Telegraf), Twin state management via the Python SDK, time-series history in the TimescaleDB `telemetry` table, and Grafana dashboards:
 
 | Example | What it demonstrates | Command |
 |---|---|---|

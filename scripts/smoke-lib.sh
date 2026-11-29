@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Black-box checks shared by Compose and Helm smoke. The caller provides
-# curl_get and mqtt_client for the running deployment.
+# curl_get, mqtt_client, pass, fail, and telemetry_psql (psql against the
+# deployment's TimescaleDB `openegiz` database, taking psql arguments).
 
 ditto_http() { curl_get --max-time 15 -u "ditto:$DITTO_PASSWORD" "$@"; }
 grafana_http() { curl_get --max-time 15 -u "admin:$GRAFANA_ADMIN_PASSWORD" "$@"; }
@@ -64,8 +65,8 @@ check_smoke_twin_events() {
     fail "MQTT -> Ditto did not store the expected twin value"
   fi
 
-  # An object gives Telegraf a separate field. A scalar string would use the
-  # same InfluxDB field as numeric MQTT Telemetry and cause type conflicts.
+  # An attribute update is a Twin Event without Telemetry: the normalizer
+  # must ignore it (asserted by check_normalized_telemetry).
   local marker_path="/attributes/smokeHttp" marker='{"authorizationCheck":"http-update"}'
   check "Authenticated HTTP update produces a matching Twin Event without Authorization" \
     observe_twin_event "$twin_id" "$marker_path" "$marker" ditto_http \
@@ -130,24 +131,91 @@ sys.exit(0 if (temp == float(sys.argv[1]) and pres.get("value") == 3.14 and pres
   fi
 }
 
+# Prints the rows of a SQL query against the normalized `telemetry` schema as
+# unaligned, "|"-separated text without a header.
+telemetry_rows() {
+  telemetry_psql -X -A -t -F '|' -v ON_ERROR_STOP=1 -c "$1"
+}
+
+# wait_telemetry SQL REGEX PASS_MSG FAIL_MSG: polls for up to 60 s (Telegraf
+# flushes every 10 s) until the query's output matches REGEX.
+wait_telemetry() {
+  local sql="$1" pattern="$2" pass_msg="$3" fail_msg="$4"
+  for _ in $(seq 1 30); do
+    if telemetry_rows "$sql" 2>/dev/null | grep -qE "$pattern"; then
+      pass "$pass_msg"
+      return
+    fi
+    sleep 2
+  done
+  fail "$fail_msg"
+}
+
+# Publishes a string-valued plain-JSON feature (an operating mode).
+publish_string_telemetry() {
+  local twin_id="$1" mode="$2"
+  mqtt_client mosquitto_pub -t "devices/${twin_id%%:*}/${twin_id#*:}/telemetry" \
+    -m "{\"mode\":\"${mode}\"}" >/dev/null 2>&1
+}
+
+# Asserts the normalized records (ADR-0009) written for the smoke Twin by
+# check_smoke_twin_events, check_plain_json_telemetry, and
+# publish_string_telemetry.
+check_normalized_telemetry() {
+  local twin_id="$1" value="$2" temp_val="$3" mode="$4"
+  local where="thing_id = '$twin_id' AND time > now() - interval '10 minutes'"
+  wait_telemetry "SELECT value_num FROM telemetry WHERE $where AND feature = 'smoke' ORDER BY time DESC LIMIT 1" \
+    "^${value}$" \
+    "Ditto protocol Telemetry stored as feature 'smoke' (value_num $value)" \
+    "Ditto protocol value $value did not reach the telemetry table within 60 s"
+  wait_telemetry "SELECT value_num, coalesce(unit, '-') FROM telemetry WHERE $where AND feature = 'temperature' ORDER BY time DESC LIMIT 1" \
+    "^${temp_val}\|-$" \
+    "plain-JSON scalar update stored as feature 'temperature' (value_num $temp_val, no unit)" \
+    "plain-JSON temperature $temp_val did not reach the telemetry table within 60 s"
+  wait_telemetry "SELECT value_num, unit FROM telemetry WHERE $where AND feature = 'pressure' ORDER BY time DESC LIMIT 1" \
+    '^3\.14\|bar$' \
+    "plain-JSON structured update stored as feature 'pressure' with unit 'bar'" \
+    "plain-JSON pressure 3.14 bar did not reach the telemetry table within 60 s"
+  wait_telemetry "SELECT value_str, value_num IS NULL FROM telemetry WHERE $where AND feature = 'mode' ORDER BY time DESC LIMIT 1" \
+    "^${mode}\|t$" \
+    "string Telemetry stored in value_str (feature 'mode' = $mode)" \
+    "string Telemetry '$mode' did not reach value_str within 60 s"
+  wait_telemetry "SELECT value_num, unit FROM telemetry_latest WHERE thing_id = '$twin_id' AND feature = 'pressure'" \
+    '^3\.14\|bar$' \
+    "telemetry_latest holds the latest pressure with its unit" \
+    "telemetry_latest does not hold the latest pressure"
+  if [ "$(telemetry_rows "SELECT count(*) FROM telemetry WHERE thing_id = '$twin_id' AND (feature LIKE 'smokeHttp%' OR feature LIKE 'value%')" 2>/dev/null)" = 0 ]; then
+    pass "attribute-only Twin Events produce no Telemetry records"
+  else
+    fail "unexpected Telemetry records from attribute-only Twin Events"
+  fi
+}
+
+# grafana_telemetry_point TWIN FEATURE VALUE: queries the provisioned
+# openegiz-telemetry datasource through Grafana's /api/ds/query exactly as a
+# dashboard panel would, and prints the epoch-ms timestamp of the point equal
+# to VALUE.
 grafana_telemetry_point() {
   local query
-  query="$(python3 - "$1" <<'PY'
+  query="$(python3 - "$1" "$2" <<'PY'
 import json
 import sys
 
-flux = (
-    'from(bucket: "default") |> range(start: v.timeRangeStart, stop: v.timeRangeStop) '
-    f'|> filter(fn: (r) => r.thingId == "{sys.argv[1]}" and r._field == "value") '
-    '|> keep(columns: ["_time", "_value"])'
+sql = (
+    "SELECT time, value_num AS value FROM telemetry "
+    f"WHERE thing_id = '{sys.argv[1]}' AND feature = '{sys.argv[2]}' "
+    "AND $__timeFilter(time) ORDER BY time"
 )
 print(json.dumps({
     "from": "now-1h",
     "to": "now",
     "queries": [{
         "refId": "A",
-        "datasource": {"uid": "openegiz-influxdb", "type": "influxdb"},
-        "query": flux,
+        "datasource": {"uid": "openegiz-telemetry", "type": "grafana-postgresql-datasource"},
+        "rawSql": sql,
+        "format": "time_series",
+        "rawQuery": True,
+        "editorMode": "code",
     }],
 }))
 PY
@@ -157,26 +225,78 @@ PY
 import json
 import sys
 
-expected = int(sys.argv[1])
+expected = float(sys.argv[1])
 result = json.load(sys.stdin)["results"]["A"]
-if result.get("status") != 200:
+if result.get("status") != 200 or result.get("error"):
     sys.exit(1)
 for frame in result.get("frames", []):
     fields = frame["schema"].get("fields", [])
-    data = frame["data"]
-    columns = {field["type"]: index for index, field in enumerate(fields)}
-    if "time" not in columns or "number" not in columns:
+    values = frame["data"]["values"]
+    types = [field.get("type") for field in fields]
+    if "time" not in types or "number" not in types:
         continue
-    time_col = columns["time"]
-    timestamps = data["values"][time_col]
-    values = data["values"][columns["number"]]
-    nanos = data.get("nanos", [None] * len(fields))[time_col] or [0] * len(timestamps)
-    for timestamp, ns, value in zip(timestamps, nanos, values):
-        if value == expected and timestamp is not None:
-            print(f"{timestamp}:{ns}")
+    times = values[types.index("time")]
+    numbers = values[types.index("number")]
+    for timestamp, value in zip(times, numbers):
+        if value is not None and abs(value - expected) < 1e-9 and timestamp is not None:
+            print(timestamp)
             sys.exit(0)
 sys.exit(1)
-' "$2"
+' "$3"
+}
+
+# grafana_feature_row TWIN FEATURE: queries the openegiz-telemetry datasource
+# through Grafana's /api/ds/query (table format) and prints the latest
+# "<value>|<unit>" of the feature, whatever its value column.
+grafana_feature_row() {
+  local query
+  query="$(python3 - "$1" "$2" <<'PY'
+import json
+import sys
+
+sql = (
+    "SELECT coalesce(value_num::text, value_str, value_bool::text) AS value, "
+    "coalesce(unit, '') AS unit FROM telemetry "
+    f"WHERE thing_id = '{sys.argv[1]}' AND feature = '{sys.argv[2]}' "
+    "AND $__timeFilter(time) ORDER BY time DESC LIMIT 1"
+)
+print(json.dumps({
+    "from": "now-1h",
+    "to": "now",
+    "queries": [{
+        "refId": "A",
+        "datasource": {"uid": "openegiz-telemetry", "type": "grafana-postgresql-datasource"},
+        "rawSql": sql,
+        "format": "table",
+        "rawQuery": True,
+        "editorMode": "code",
+    }],
+}))
+PY
+)" || return 1
+  grafana_http -H 'Content-Type: application/json' -d "$query" "$GRAFANA/api/ds/query" |
+    python3 -c '
+import json
+import sys
+
+result = json.load(sys.stdin)["results"]["A"]
+if result.get("status") != 200 or result.get("error"):
+    sys.exit(1)
+values = result["frames"][0]["data"]["values"]
+if not values or not values[0]:
+    sys.exit(1)
+print(f"{values[0][0]}|{values[1][0]}")
+'
+}
+
+# Asserts, through the Grafana datasource (not psql), that a unit-carrying
+# numeric feature and a string feature of the smoke Twin are queryable.
+check_grafana_typed_telemetry() {
+  local twin_id="$1" mode="$2"
+  check "Grafana returns plain-JSON pressure with its unit (3.14|bar)" \
+    sh -c '[ "$1" = "3.14|bar" ]' _ "$(grafana_feature_row "$twin_id" pressure 2>/dev/null)"
+  check "Grafana returns the string feature value ($mode)" \
+    sh -c '[ "$1" = "$2|" ]' _ "$(grafana_feature_row "$twin_id" mode 2>/dev/null)" "$mode"
 }
 
 twin_type_has_name() {

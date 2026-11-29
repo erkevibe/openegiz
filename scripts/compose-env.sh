@@ -34,6 +34,11 @@ PROD_DEFAULTS=(
 append_if_missing() {
   local key="$1" value="$2"
   if ! grep -qE "^${key}=" "$ENV_FILE"; then
+    # A hand-edited file may lack a final newline: never glue the new key
+    # onto the last value.
+    if [ -s "$ENV_FILE" ] && [ "$(tail -c 1 "$ENV_FILE" | od -An -c | tr -d ' ')" != '\n' ]; then
+      printf '\n' >>"$ENV_FILE"
+    fi
     printf '%s=%s\n' "$key" "$value" >>"$ENV_FILE"
     return 0
   fi
@@ -49,8 +54,13 @@ if [ -f "$ENV_FILE" ]; then
     append_if_missing "$key" "$val" && added=1 || true
   done
   append_if_missing MQTT_PASSWORD "$(rand)" && added=1 || true
+  # v2.1 Telemetry storage (ADR-0009): TimescaleDB replaces InfluxDB 2.
+  append_if_missing TIMESCALEDB_PORT 5432 && added=1 || true
+  append_if_missing TIMESCALEDB_PASSWORD "$(rand 32)" && added=1 || true
+  append_if_missing TELEMETRY_WRITER_PASSWORD "$(rand)" && added=1 || true
+  append_if_missing TELEMETRY_READER_PASSWORD "$(rand)" && added=1 || true
   if [ "$added" -eq 1 ]; then
-    echo "Updated $ENV_FILE with missing Production Profile settings."
+    echo "Updated $ENV_FILE with missing settings (Production Profile, Telemetry storage)."
   fi
   exit 0
 fi
@@ -74,17 +84,18 @@ GRAFANA_PORT=3000
 DITTO_PORT=8080
 EXTENDED_API_PORT=8085
 UNITY_PORT=8090
-INFLUXDB_PORT=8086
+TIMESCALEDB_PORT=5432
 MQTT_PORT=1883
 
-# --- credentials (grafana admin, ditto ditto/devops, influxdb admin, mqtt) -
+# --- credentials (grafana admin, ditto ditto/devops, timescaledb, mqtt) ----
 GRAFANA_ADMIN_PASSWORD=$(rand)
 DITTO_PASSWORD=${ditto_password}
 DITTO_DEVOPS_PASSWORD=${devops_password}
 DITTO_BASIC_AUTH=$(b64 "ditto:${ditto_password}")
 DITTO_DEVOPS_BASIC_AUTH=$(b64 "devops:${devops_password}")
-INFLUXDB_ADMIN_PASSWORD=$(rand)
-INFLUXDB_TOKEN=$(rand 40)
+TIMESCALEDB_PASSWORD=$(rand 32)
+TELEMETRY_WRITER_PASSWORD=$(rand)
+TELEMETRY_READER_PASSWORD=$(rand)
 
 # --- Production Profile (make up-prod) -------------------------------------
 # OPENEGIZ_DOMAIN: hostname served by Caddy (localhost or a public/private DNS

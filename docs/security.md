@@ -8,10 +8,10 @@ The Dev Profile is for a trusted, single-machine session. Compose binds publishe
 |---|---|---|
 | Web traffic | Caddy terminates HTTPS for Grafana, Ditto HTTP/WebSocket, and the 3D Scene server | TLS Ingress routes the same services. Supply your controller, DNS, and certificates |
 | MQTT | Authenticated plaintext on 1883, with optional TLS on 8883 | Authenticated ClusterIP Service on 1883. Use a dedicated TLS gateway if you need external access |
-| Storage and Extended API | No direct host ports for MongoDB, InfluxDB, or the Extended API | ClusterIP Services with no Ingress routes |
+| Storage and Extended API | No direct host ports for MongoDB, TimescaleDB, or the Extended API | ClusterIP Services with no Ingress routes |
 | Grafana proxy | Server-to-server calls through the container network | Server-to-server calls through cluster Services |
 
-Limit network access to trusted publishers and users. MQTT credentials allow access to the broker, so use network restrictions for the plaintext listener and use MQTTS for clients crossing untrusted networks. In a shared cluster, apply NetworkPolicies to restrict access from workloads outside the release. ClusterIP controls external service publication and is reachable by other permitted workloads in the cluster. MongoDB relies on this network boundary.
+Limit network access to trusted publishers and users. MQTT credentials allow access to the broker, so use network restrictions for the plaintext listener and use MQTTS for clients crossing untrusted networks. In a shared cluster, apply NetworkPolicies to restrict access from workloads outside the release. ClusterIP controls external service publication and is reachable by other permitted workloads in the cluster. MongoDB relies on this network boundary, and TimescaleDB uses least-privilege database roles instead: the Telegraf writer `openegiz_writer` can only insert into `telemetry`, and the Grafana reader `openegiz_reader` can only select from the Telemetry tables.
 
 Grant Grafana access only to users who should use its service credentials through the plugin proxy. Keep the Ditto `devops` credentials restricted to operators. The 3D Scene endpoint serves files to browsers without a login by default. Publish only files suitable for everyone who can reach that endpoint, or add access control at the edge.
 

@@ -5,7 +5,7 @@ Validates via `docker compose ... config --format json`:
   1. Dev Profile (`docker-compose.yml`): localhost quickstart, no Caddy, MongoDB internal-only.
   2. Production Profile (`docker-compose.yml` + `docker-compose.prod.yml`):
      - Caddy is the single HTTP/HTTPS entrypoint (ports 80 and 443).
-     - MongoDB, InfluxDB, Extended API, Grafana, Ditto nginx, and Unity publish zero host ports.
+     - MongoDB, TimescaleDB, Extended API, Grafana, Ditto nginx, and Unity publish zero host ports.
      - Mosquitto publishes MQTT (1883) with auth enabled and authenticated healthcheck.
      - Telegraf and init receive MQTT credentials; Grafana is configured for HTTPS reverse proxy.
   3. Production Profile + MQTTS overlay (`docker-compose.mqtts.yml`):
@@ -44,7 +44,7 @@ TEST_ENV = {
     "DITTO_PORT": "8080",
     "EXTENDED_API_PORT": "8085",
     "UNITY_PORT": "8090",
-    "INFLUXDB_PORT": "8086",
+    "TIMESCALEDB_PORT": "5432",
     "MQTT_PORT": "1883",
     "MQTTS_PORT": "8883",
     "MQTTS_ENABLED": "false",
@@ -53,15 +53,16 @@ TEST_ENV = {
     "DITTO_DEVOPS_PASSWORD": "test-devops-password",
     "DITTO_BASIC_AUTH": "ZGl0dG86dGVzdC1kaXR0by1wYXNzd29yZA==",
     "DITTO_DEVOPS_BASIC_AUTH": "ZGV2b3BzOnRlc3QtZGV2b3BzLXBhc3N3b3Jk",
-    "INFLUXDB_ADMIN_PASSWORD": "test-influx-password",
-    "INFLUXDB_TOKEN": "test-influx-token-012345678901234567890123",
+    "TIMESCALEDB_PASSWORD": "test-timescaledb-password",
+    "TELEMETRY_WRITER_PASSWORD": "test-telemetry-writer-password",
+    "TELEMETRY_READER_PASSWORD": "test-telemetry-reader-password",
     "MQTT_USERNAME": "openegiz",
     "MQTT_PASSWORD": "test-mqtt-password",
 }
 
 PROD_INTERNAL_ONLY_SERVICES = (
     "mongodb",
-    "influxdb",
+    "timescaledb",
     "extended-api",
     "grafana",
     "ditto-nginx",
@@ -120,7 +121,7 @@ def check_dev_profile() -> None:
         ("grafana", 3000),
         ("ditto-nginx", 80),
         ("extended-api", 8080),
-        ("influxdb", 8086),
+        ("timescaledb", 5432),
         ("mosquitto", 1883),
         ("unity", 80),
     ):

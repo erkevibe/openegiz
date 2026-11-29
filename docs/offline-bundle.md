@@ -114,8 +114,9 @@ kubectl -n twins create secret generic plant-credentials \
   --from-literal=ditto-password="$(openssl rand -hex 24)" \
   --from-literal=ditto-devops-password="$(openssl rand -hex 24)" \
   --from-literal=grafana-admin-password="$(openssl rand -hex 24)" \
-  --from-literal=influxdb-admin-password="$(openssl rand -hex 24)" \
-  --from-literal=influxdb-token="$(openssl rand -hex 32)" \
+  --from-literal=timescaledb-password="$(openssl rand -hex 24)" \
+  --from-literal=telemetry-writer-password="$(openssl rand -hex 24)" \
+  --from-literal=telemetry-reader-password="$(openssl rand -hex 24)" \
   --from-literal=mqtt-username=openegiz \
   --from-literal=mqtt-password="$(openssl rand -hex 24)"
 

@@ -6,11 +6,11 @@
 #   - MongoDB & Extended API services strictly ClusterIP
 #   - Ditto health, default policy, Mosquitto connections, and JVM heap headroom
 #   - MQTT authentication enforcement when allow_anonymous=false (Production Profile)
-#   - MQTT -> Ditto -> Twin Event -> Telegraf -> InfluxDB (org openegiz)
+#   - MQTT -> Ditto -> Twin Event -> Telegraf -> TimescaleDB (telemetry table)
 #   - An authenticated HTTP update produces a Twin Event without Authorization
 #   - Grafana health, Plugin Bundle (ertis-opentwins-app + ertis-unity-panel),
 #     time-series queries, and plugin proxy to Ditto & Extended API (/twins, /types, /policies)
-#   - 3D Scene server PVC persistence across pod deletion/restart
+#   - TimescaleDB and 3D Scene PVC persistence across pod restart
 #
 # Usage:
 #   RELEASE_NAME=openegiz NAMESPACE=openegiz bash scripts/helm-smoke.sh
@@ -29,6 +29,7 @@ SECRET_NAME="${SECRET_NAME:-}"
 PF_DITTO_PORT="${PF_DITTO_PORT:-18080}"
 PF_GRAFANA_PORT="${PF_GRAFANA_PORT:-13000}"
 PF_SCENE_PORT="${PF_SCENE_PORT:-18090}"
+PF_SCENE_PORT_AFTER="${PF_SCENE_PORT_AFTER:-$((PF_SCENE_PORT + 1))}"
 
 TWIN_ID="org.openegiz:helm-smoke-$(python3 -c 'import uuid; print(uuid.uuid4().hex)')"
 SCENE_FILE="helm-smoke-$$.txt"
@@ -70,12 +71,23 @@ secret_key() {
   k get secret "$SECRET_NAME" -o "jsonpath={.data.$1}" | base64 -d
 }
 
+# The smoke-lib.sh Telemetry checks query TimescaleDB as the read-only role
+# Grafana uses, over TCP inside the container.
+# The password is read from the pod's own environment, so it never appears in
+# kubectl arguments or in audited exec request URIs.
+telemetry_psql() {
+  # shellcheck disable=SC2016 # expanded inside the pod
+  k exec -i "$TIMESCALEDB_POD" -- \
+    sh -c 'PGPASSWORD="$TELEMETRY_READER_PASSWORD" exec psql -h 127.0.0.1 -U openegiz_reader -d openegiz "$@"' psql "$@" </dev/null
+}
+
 start_port_forward() {
   local svc="$1" local_port="$2" remote_port="$3"
-  k port-forward "svc/$svc" "${local_port}:${remote_port}" >/dev/null 2>&1 &
+  kubectl -n "$NAMESPACE" port-forward "svc/$svc" "${local_port}:${remote_port}" >/dev/null 2>&1 &
   local pid=$!
   PF_PIDS+=("$pid")
   for _ in $(seq 1 30); do
+    kill -0 "$pid" 2>/dev/null || return 1
     if curl -s -o /dev/null --max-time 2 "http://127.0.0.1:${local_port}/" 2>/dev/null; then
       return 0
     fi
@@ -115,7 +127,6 @@ pass "resolved credentials secret: $SECRET_NAME"
 DITTO_PASSWORD="$(secret_key ditto-password)"
 DITTO_DEVOPS_PASSWORD="$(secret_key ditto-devops-password)"
 GRAFANA_ADMIN_PASSWORD="$(secret_key grafana-admin-password)"
-INFLUXDB_TOKEN="$(secret_key influxdb-token)"
 
 # Detect whether Mosquitto authentication is enabled in the deployed ConfigMap.
 MOSQUITTO_CM="$(svc_for mosquitto)-config"
@@ -126,7 +137,7 @@ if k get cm "$MOSQUITTO_CM" -o jsonpath='{.data.mosquitto\.conf}' 2>/dev/null | 
   MQTT_PASSWORD="$(secret_key mqtt-password)"
 fi
 
-for comp in mongodb influxdb mosquitto telegraf ditto-policies ditto-things ditto-things-search ditto-connectivity ditto-gateway ditto-nginx extended-api grafana scene-server; do
+for comp in mongodb timescaledb mosquitto telegraf ditto-policies ditto-things ditto-things-search ditto-connectivity ditto-gateway ditto-nginx extended-api grafana scene-server; do
   pod="$(pod_for "$comp")"
   if [ -z "$pod" ]; then
     fail "component $comp pod exists"
@@ -140,8 +151,8 @@ for comp in mongodb influxdb mosquitto telegraf ditto-policies ditto-things ditt
   fi
 done
 
-# Verify MongoDB and Extended API remain strictly ClusterIP.
-for internal_comp in mongodb extended-api; do
+# Verify MongoDB, TimescaleDB and Extended API remain strictly ClusterIP.
+for internal_comp in mongodb timescaledb extended-api; do
   svc="$(svc_for "$internal_comp")"
   svc_type="$(k get svc "$svc" -o jsonpath='{.spec.type}' 2>/dev/null || true)"
   if [ "$svc_type" = "ClusterIP" ]; then
@@ -205,7 +216,7 @@ done
 
 echo "Telemetry loop (MQTT auth=${MQTT_AUTH_ENABLED})"
 MOSQUITTO_POD="$(pod_for mosquitto)"
-INFLUXDB_POD="$(pod_for influxdb)"
+TIMESCALEDB_POD="$(pod_for timescaledb)"
 
 MQTT_AUTH_ARGS=()
 if [ "$MQTT_AUTH_ENABLED" = "true" ]; then
@@ -220,63 +231,20 @@ fi
 value=$((RANDOM % 1000 + 1))
 check_smoke_twin_events "$TWIN_ID" "$value"
 
-flux="from(bucket:\"default\") |> range(start:-5m) |> filter(fn:(r) => r.thingId == \"$TWIN_ID\" and r._field == \"value\") |> last()"
-influx_ok=0
-for _ in $(seq 1 30); do
-  if k exec "$INFLUXDB_POD" -- influx query --org openegiz --token "$INFLUXDB_TOKEN" --raw "$flux" 2>/dev/null \
-      | grep -qE ",$value,"; then
-    influx_ok=1
-    break
-  fi
-  sleep 2
-done
-if [ "$influx_ok" = 1 ]; then
-  pass "Ditto -> Telegraf -> InfluxDB (org openegiz) stored the value"
-else
-  fail "value $value did not reach InfluxDB within 60 s"
-fi
-
 echo "Plain-JSON Telemetry loop"
 plain_temp="$((RANDOM % 50 + 20)).5"
 check_plain_json_telemetry "$TWIN_ID" "$value" "$plain_temp"
+mode="mode-$((RANDOM % 1000))"
+check "plain-JSON string feature published" publish_string_telemetry "$TWIN_ID" "$mode"
 
-plain_flux="from(bucket:\"default\") |> range(start:-5m) |> filter(fn:(r) => r.thingId == \"$TWIN_ID\" and r._field == \"value_temperature_properties_value\") |> last()"
-plain_influx_ok=0
-for _ in $(seq 1 30); do
-  if k exec "$INFLUXDB_POD" -- influx query --org openegiz --token "$INFLUXDB_TOKEN" --raw "$plain_flux" 2>/dev/null \
-      | grep -qE ",${plain_temp},value_temperature_properties_value,"; then
-    plain_influx_ok=1
-    break
-  fi
-  sleep 2
-done
-if [ "$plain_influx_ok" = 1 ]; then
-  pass "plain-JSON partial single-feature update preserved feature name (temperature) in InfluxDB"
-else
-  fail "plain-JSON temperature $plain_temp did not reach InfluxDB with preserved feature name within 60 s"
-fi
-
-plain_pres_flux="from(bucket:\"default\") |> range(start:-5m) |> filter(fn:(r) => r.thingId == \"$TWIN_ID\" and r._field == \"value_pressure_properties_value\") |> last()"
-plain_pres_ok=0
-for _ in $(seq 1 30); do
-  if k exec "$INFLUXDB_POD" -- influx query --org openegiz --token "$INFLUXDB_TOKEN" --raw "$plain_pres_flux" 2>/dev/null \
-      | grep -qE ",3.14,value_pressure_properties_value,"; then
-    plain_pres_ok=1
-    break
-  fi
-  sleep 2
-done
-if [ "$plain_pres_ok" = 1 ]; then
-  pass "plain-JSON second partial update preserved feature name (pressure) in InfluxDB"
-else
-  fail "plain-JSON pressure 3.14 did not reach InfluxDB with preserved feature name within 60 s"
-fi
+echo "Normalized Telemetry (TimescaleDB)"
+check_normalized_telemetry "$TWIN_ID" "$value" "$plain_temp" "$mode"
 
 echo "Grafana & Extended API"
 check "API healthy" curl -sf --max-time 15 "$GRAFANA/api/health"
 check "OpenEgiz app plugin enabled" sh -c "curl -sf --max-time 15 -u admin:$GRAFANA_ADMIN_PASSWORD $GRAFANA/api/plugins/ertis-opentwins-app/settings | grep -q '\"enabled\":true'"
 check "Unity panel plugin loaded" curl -sf --max-time 15 -u "admin:$GRAFANA_ADMIN_PASSWORD" "$GRAFANA/api/plugins/ertis-unity-panel/settings"
-check "InfluxDB datasource healthy" sh -c "curl -sf --max-time 15 -u admin:$GRAFANA_ADMIN_PASSWORD $GRAFANA/api/datasources/uid/openegiz-influxdb/health | grep -q '\"OK\"'"
+check "TimescaleDB Telemetry datasource healthy" sh -c "curl -sf --max-time 15 -u admin:$GRAFANA_ADMIN_PASSWORD $GRAFANA/api/datasources/uid/openegiz-telemetry/health | grep -q '\"OK\"'"
 
 PROXY="$GRAFANA/api/plugin-proxy/ertis-opentwins-app"
 check_ditto "OpenEgiz app reaches Ditto (plugin proxy)" curl -sf --max-time 15 -u "admin:$GRAFANA_ADMIN_PASSWORD" "$PROXY/ditto/api/2/search/things?option=size(1)"
@@ -284,7 +252,12 @@ check_ditto "extended API twins via plugin proxy" curl -sf --max-time 15 -u "adm
 check_ditto "extended API types via plugin proxy" curl -sf --max-time 15 -u "admin:$GRAFANA_ADMIN_PASSWORD" "$PROXY/extended/api/types"
 check_ditto "extended API policies via plugin proxy" curl -sf --max-time 15 -u "admin:$GRAFANA_ADMIN_PASSWORD" "$PROXY/extended/api/policies"
 check "create, read, update, and delete a Twin Type via Grafana's plugin proxy" manage_twin_type "$TWIN_ID-type"
-check "Grafana's openegiz-influxdb datasource returns the MQTT Telemetry point" grafana_telemetry_point "$TWIN_ID" "$value"
+if point_before="$(grafana_telemetry_point "$TWIN_ID" smoke "$value" 2>/dev/null)"; then
+  pass "Grafana's openegiz-telemetry datasource returns the MQTT Telemetry point"
+else
+  fail "Grafana did not return the expected MQTT Telemetry point"
+fi
+check_grafana_typed_telemetry "$TWIN_ID" "$mode"
 
 echo "3D Scene server PVC persistence"
 check "scene-server serves /build/README.md" curl -sf -o /dev/null "$SCENE/build/README.md"
@@ -316,13 +289,22 @@ for _ in $(seq 1 60); do
 done
 
 # Re-open port-forward after pod recreation.
-PF_SCENE_PORT_AFTER=$((PF_SCENE_PORT + 1))
 start_port_forward "$SCENE_SVC" "$PF_SCENE_PORT_AFTER" 80 || fail "re-open port-forward to $SCENE_SVC after restart"
 got_after="$(curl -sf "http://127.0.0.1:${PF_SCENE_PORT_AFTER}/build/${SCENE_FILE}" || true)"
 if [ "$got_after" = "$SCENE_CONTENT" ]; then
   pass "3D Scene artifact persisted on PVC across pod restart"
 else
   fail "3D Scene artifact lost after pod restart (got '${got_after:-?}')"
+fi
+
+echo "TimescaleDB persistence"
+if k delete pod "$TIMESCALEDB_POD" --wait=true --timeout=180s >/dev/null &&
+   k rollout status "statefulset/$(svc_for timescaledb)" --timeout=180s &&
+   point_after="$(grafana_telemetry_point "$TWIN_ID" smoke "$value" 2>/dev/null)" &&
+   [ "$point_after" = "$point_before" ]; then
+  pass "MQTT Telemetry point persisted at the same timestamp across TimescaleDB pod restart"
+else
+  fail "could not verify Telemetry persistence across TimescaleDB pod restart"
 fi
 
 echo

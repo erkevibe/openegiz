@@ -89,6 +89,9 @@ async function main() {
   const consoleErrors = [];
   const pageErrors = [];
   const failedPluginProxyRequests = [];
+  // Datasource queries (/api/ds/query) issued by dashboard panels: every one
+  // must succeed, and every result frame must be free of query errors.
+  const datasourceQueries = [];
   const createdTypeId = `org.openegiz.e2e:type-${Date.now()}`;
 
   try {
@@ -105,6 +108,27 @@ async function main() {
     page.on('response', (res) => {
       if (res.url().includes(`/api/plugin-proxy/${PLUGIN_ID}/`) && res.status() >= 400) {
         failedPluginProxyRequests.push(`${res.status()} ${res.url()}`);
+      }
+      if (res.url().includes('/api/ds/query')) {
+        datasourceQueries.push(
+          res
+            .json()
+            .catch(() => ({}))
+            .then((body) => {
+              const results = Object.entries(body.results || {});
+              const errors = results
+                .filter(([, result]) => result.error || (result.status && result.status >= 400))
+                .map(([refId, result]) => `${refId}: ${result.error || `status ${result.status}`}`);
+              // A result counts as data only if one of its frames has a row.
+              const empty = results
+                .filter(
+                  ([, result]) =>
+                    !(result.frames || []).some((frame) => ((frame.data?.values || [])[0] || []).length > 0)
+                )
+                .map(([refId]) => refId);
+              return { url: page.url(), status: res.status(), errors, empty };
+            })
+        );
       }
       if (res.url().includes('/api/gnet/plugins/') && res.status() === 404) {
         gnet404Urls.add(res.url());
@@ -376,8 +400,39 @@ async function main() {
         .getByText('Ore delivered to crusher', { exact: false })
         .first()
         .waitFor({ state: 'visible', timeout: 25000 });
-      await page.waitForTimeout(2500);
-      console.log('  ok   Example Mine dashboard panels rendered with live telemetry');
+      // Every panel with a query must answer with data: wait for one
+      // datasource response per such panel (Grafana queries per panel).
+      const dashboard = (await dashApiResp.json()).dashboard;
+      const expectedPanels = (dashboard.panels || []).filter((panel) => (panel.targets || []).length > 0).length;
+      const mineResponses = async () =>
+        (await Promise.all(datasourceQueries)).filter((q) => q.url.includes('/d/openegiz-example-mine'));
+      for (let i = 0; i < 40 && (await mineResponses()).length < expectedPanels; i++) {
+        await page.waitForTimeout(500);
+      }
+      const mineQueries = await mineResponses();
+      if (mineQueries.length < expectedPanels) {
+        throw new Error(
+          `Example Mine dashboard answered ${mineQueries.length} of ${expectedPanels} panel queries within 20 s`
+        );
+      }
+      const failedQueries = mineQueries.filter((q) => q.status >= 400 || q.errors.length > 0);
+      const emptyQueries = mineQueries.filter((q) => q.empty.length > 0);
+      if (emptyQueries.length > 0) {
+        throw new Error(`Example Mine dashboard queries returned no rows (${emptyQueries.length} responses)`);
+      }
+      if (failedQueries.length > 0) {
+        throw new Error(
+          `Example Mine dashboard query errors:\n  - ${failedQueries
+            .map((q) => `HTTP ${q.status} ${q.errors.join('; ')}`)
+            .join('\n  - ')}`
+        );
+      }
+      if ((await page.locator('[data-testid="data-testid Panel status error"]').count()) > 0) {
+        throw new Error('Example Mine dashboard shows a panel error indicator');
+      }
+      console.log(
+        `  ok   Example Mine dashboard panels rendered with live telemetry (${mineQueries.length} datasource queries for ${expectedPanels} panels, all with rows, 0 errors)`
+      );
       await saveScreenshot(page, '08-example-mine-dashboard.png', { fullPage: false });
     } else if (REQUIRE_EXAMPLE_MINE) {
       throw new Error(`REQUIRE_EXAMPLE_MINE=1 but Example Mine dashboard API returned HTTP ${dashApiResp.status()}`);
