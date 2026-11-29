@@ -82,7 +82,7 @@ x-ditto-java-options: &ditto-java-options >-
 services:
   # ---------------------------------------------------------------- storage
   mongodb:
-    image: docker.io/library/mongo:8.0.38
+    image: docker.io/library/mongo:8.3.17
     restart: unless-stopped
     command: ["mongod", "--bind_ip_all", "--storageEngine", "wiredTiger"]
     mem_limit: 512m
@@ -140,7 +140,7 @@ services:
       retries: 6
 
   telegraf:
-    image: docker.io/library/telegraf:1.40.3-alpine
+    image: docker.io/library/telegraf:1.40.4-alpine
     restart: unless-stopped
     # Run as the telegraf user: as root the image's entrypoint runs setcap on
     # the 270 MB binary, overlayfs copies the whole file up, and those dirty
