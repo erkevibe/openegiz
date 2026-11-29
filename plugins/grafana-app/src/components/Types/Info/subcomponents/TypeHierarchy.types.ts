@@ -7,7 +7,7 @@ export interface HierarchyProps {
 export interface ListLabels {
     id: string,
     number: string,
-    buttonsText: string
+    add: string
 }
 
 export interface ListThingNumProps {

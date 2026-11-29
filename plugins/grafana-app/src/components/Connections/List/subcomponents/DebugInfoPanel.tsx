@@ -1,4 +1,5 @@
 import { Button, TextArea } from '@grafana/ui'
+import { t } from '@grafana/i18n';
 import React from 'react'
 import { DynamicInfo } from 'utils/interfaces/others'
 
@@ -35,7 +36,7 @@ export const DebugInfoPanel: React.FC<DebugInfoPanelProps> = ({ title, data, isL
                     icon={buttonIcon}
                     onClick={onLoad}
                 >
-                    Load
+                    {t('connections.list.debug.load', 'Load')}
                 </Button>
                 {showRefresh && (
                     <Button
@@ -45,7 +46,7 @@ export const DebugInfoPanel: React.FC<DebugInfoPanelProps> = ({ title, data, isL
                         icon={refreshIcon}
                         onClick={onRefresh}
                     >
-                        Reset
+                        {t('connections.list.debug.reset', 'Reset')}
                     </Button>
                 )}
             </div>

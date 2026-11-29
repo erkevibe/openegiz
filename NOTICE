@@ -48,3 +48,7 @@ publishes them in the platform's container images.
 Eclipse Ditto, Grafana, TimescaleDB, Telegraf, Eclipse Mosquitto and MongoDB
 container images are pulled from their publishers at install time and are
 covered by their own licenses.
+
+The glTF 3D Scene panel bundles three.js (MIT License).
+Copyright © 2010-2026 three.js authors.
+https://github.com/mrdoob/three.js/blob/r183/LICENSE

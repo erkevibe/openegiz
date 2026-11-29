@@ -8,7 +8,7 @@
 #   - MQTT authentication enforcement when allow_anonymous=false (Production Profile)
 #   - MQTT -> Ditto -> Twin Event -> Telegraf -> TimescaleDB (telemetry table)
 #   - An authenticated HTTP update produces a Twin Event without Authorization
-#   - Grafana health, Plugin Bundle (ertis-opentwins-app + ertis-unity-panel),
+#   - Grafana health, Plugin Bundle (openegiz-app + ertis-unity-panel),
 #     time-series queries, and plugin proxy to Ditto & Extended API (/twins, /types, /policies)
 #   - TimescaleDB and 3D Scene PVC persistence across pod restart
 #
@@ -52,6 +52,7 @@ check_ditto() {
 
 k() { kubectl -n "$NAMESPACE" "$@"; }
 curl_get() { curl -sf "$@"; }
+curl_200() { [[ "$(curl_get -o /dev/null -w '%{http_code}' "$@")" == 200 ]]; }
 mqtt_client() {
   local client="$1"; shift
   k exec -c mosquitto "$MOSQUITTO_POD" -- "$client" -h localhost ${MQTT_AUTH_ARGS[@]+"${MQTT_AUTH_ARGS[@]}"} "$@"
@@ -242,11 +243,12 @@ check_normalized_telemetry "$TWIN_ID" "$value" "$plain_temp" "$mode"
 
 echo "Grafana & Extended API"
 check "API healthy" curl -sf --max-time 15 "$GRAFANA/api/health"
-check "OpenEgiz app plugin enabled" sh -c "curl -sf --max-time 15 -u admin:$GRAFANA_ADMIN_PASSWORD $GRAFANA/api/plugins/ertis-opentwins-app/settings | grep -q '\"enabled\":true'"
+check "OpenEgiz app plugin enabled" sh -c "curl -sf --max-time 15 -u admin:$GRAFANA_ADMIN_PASSWORD $GRAFANA/api/plugins/openegiz-app/settings | grep -q '\"enabled\":true'"
+check "glTF panel plugin loaded" curl_200 --max-time 15 -u "admin:$GRAFANA_ADMIN_PASSWORD" "$GRAFANA/api/plugins/openegiz-gltf-panel/settings"
 check "Unity panel plugin loaded" curl -sf --max-time 15 -u "admin:$GRAFANA_ADMIN_PASSWORD" "$GRAFANA/api/plugins/ertis-unity-panel/settings"
 check "TimescaleDB Telemetry datasource healthy" sh -c "curl -sf --max-time 15 -u admin:$GRAFANA_ADMIN_PASSWORD $GRAFANA/api/datasources/uid/openegiz-telemetry/health | grep -q '\"OK\"'"
 
-PROXY="$GRAFANA/api/plugin-proxy/ertis-opentwins-app"
+PROXY="$GRAFANA/api/plugin-proxy/openegiz-app"
 check_ditto "OpenEgiz app reaches Ditto (plugin proxy)" curl -sf --max-time 15 -u "admin:$GRAFANA_ADMIN_PASSWORD" "$PROXY/ditto/api/2/search/things?option=size(1)"
 check_ditto "extended API twins via plugin proxy" curl -sf --max-time 15 -u "admin:$GRAFANA_ADMIN_PASSWORD" "$PROXY/extended/api/twins"
 check_ditto "extended API types via plugin proxy" curl -sf --max-time 15 -u "admin:$GRAFANA_ADMIN_PASSWORD" "$PROXY/extended/api/types"

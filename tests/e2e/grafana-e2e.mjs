@@ -3,7 +3,7 @@
  * Headless browser E2E suite for the source-built OpenEgiz Grafana app plugin.
  *
  * Targets a live Grafana instance (Dev Profile or Production Profile) and verifies:
- *   1. Admin login succeeds and Grafana loads the OpenEgiz app plugin (`ertis-opentwins-app`).
+ *   1. Admin login succeeds and Grafana loads the OpenEgiz app plugin (`openegiz-app`).
  *   2. Zero uncaught page errors, zero console errors, and zero plugin-proxy HTTP >=400
  *      responses across every plugin route and the Example Mine dashboard.
  *   3. Dead upstream sections (Agents, Simulations, Kafka) are absent from navigation,
@@ -26,7 +26,7 @@ const GRAFANA_USER = process.env.GRAFANA_USER || 'admin';
 const GRAFANA_PASSWORD = process.env.GRAFANA_PASSWORD;
 const SCREENSHOT_DIR = path.resolve(process.env.SCREENSHOT_DIR || path.join(process.cwd(), 'screenshots'));
 const REQUIRE_EXAMPLE_MINE = process.env.REQUIRE_EXAMPLE_MINE === '1';
-const PLUGIN_ID = 'ertis-opentwins-app';
+const PLUGIN_ID = 'openegiz-app';
 
 if (!GRAFANA_PASSWORD) {
   console.error('ERROR: GRAFANA_PASSWORD environment variable is required.');
@@ -235,16 +235,16 @@ async function main() {
 
     // 4. Twin Types CRUD via UI (create -> verify rendered -> screenshot -> delete via proxy cleanup)
     console.log('\n[4/8] Checking Twin Types page & create/list/delete flow...');
-    await page.locator('header').getByText('Types', { exact: true }).click();
+    await page.locator('header').getByText('Twin Types', { exact: true }).click();
     await page.waitForURL((url) => url.pathname.endsWith('/types'), { timeout: 15000 });
-    await waitForAppReady(page, 'Types');
+    await waitForAppReady(page, 'Twin Types');
     // Create a Twin Type through the real UI form
-    await page.locator('main').getByText('New type', { exact: false }).first().click();
+    await page.locator('main').getByText('New Twin Type', { exact: false }).first().click();
     await page.waitForURL((url) => url.pathname.endsWith('/types/new'), { timeout: 15000 });
-    await waitForAppReady(page, 'Create New Type');
+    await waitForAppReady(page, 'Create new Twin Type');
     const [ns, localId] = createdTypeId.split(':');
     await page.getByPlaceholder('e.g. org.eclipse.ditto').fill(ns);
-    await page.getByPlaceholder('my-thing-01').fill(localId);
+    await page.getByPlaceholder('my-twin-01').fill(localId);
     await page.getByRole('button', { name: 'Create' }).click();
     await page.waitForURL((url) => url.pathname.endsWith('/types'), { timeout: 25000 });
     await waitForAppReady(page, createdTypeId);
@@ -273,8 +273,8 @@ async function main() {
     await page.waitForURL((url) => url.pathname.endsWith('/connections'), { timeout: 15000 });
     await waitForAppReady(page, 'Definition');
     // Open the Grafana Select combobox and choose mosquitto-source-connection
-    const connCombobox = page.locator('main input[role="combobox"]').first();
-    await connCombobox.click();
+    // The app header also holds a Select (language picker): target the connection picker.
+    await page.locator('main input[role="combobox"]:not(header input)').first().click();
     const sourceConnOption = page.getByText('mosquitto-source-connection', { exact: false }).first();
     await sourceConnOption.waitFor({ state: 'visible', timeout: 10000 });
     await sourceConnOption.click();
@@ -319,8 +319,7 @@ async function main() {
     await waitForAppReady(page, 'Create or Update Policy');
     if (Array.isArray(policiesList) && policiesList.length > 0) {
       const firstPolicyId = policiesList[0];
-      const policyCombobox = page.locator('main input[role="combobox"]').first();
-      await policyCombobox.click();
+      await page.locator('main input[role="combobox"]:not(header input)').first().click();
       const policyOption = page.getByRole('option', { name: firstPolicyId }).first();
       await policyOption.waitFor({ state: 'visible', timeout: 10000 });
       await policyOption.click();

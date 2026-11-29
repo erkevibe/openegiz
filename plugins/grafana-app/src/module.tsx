@@ -8,20 +8,25 @@ import React, { Suspense, lazy } from 'react';
 import { AppPlugin, type AppRootProps } from '@grafana/data';
 import { LoadingPlaceholder } from '@grafana/ui';
 import type { Props } from './components/AppConfig/AppConfig';
+import { I18nGate } from './i18n/I18nGate';
 
 const LazyApp = lazy(() => import('./components/App/App'));
 const LazyAppConfig = lazy(() => import('./components/AppConfig/AppConfig'));
 
 const App = (props: AppRootProps) => (
-  <Suspense fallback={<LoadingPlaceholder text="" />}>
-    <LazyApp {...props} />
-  </Suspense>
+  <I18nGate>
+    <Suspense fallback={<LoadingPlaceholder text="" />}>
+      <LazyApp {...props} />
+    </Suspense>
+  </I18nGate>
 );
 
 const AppConfig = (props: Props) => (
-  <Suspense fallback={<LoadingPlaceholder text="" />}>
-    <LazyAppConfig {...props} />
-  </Suspense>
+  <I18nGate>
+    <Suspense fallback={<LoadingPlaceholder text="" />}>
+      <LazyAppConfig {...props} />
+    </Suspense>
+  </I18nGate>
 );
 
 export const plugin = new AppPlugin<{}>().setRootPage(App).addConfigPage({

@@ -2,7 +2,7 @@
 
 ## Migrate from OpenEgiz v2.0.0 to v2.1
 
-v2.1 replaces InfluxDB 2 and Flux with TimescaleDB and a normalized Telemetry schema ([ADR-0009](docs/adr/0009-normalized-telemetry-on-timescaledb.md)). Twins, Policies, Twin Types, MQTT topics, and Grafana's own data are unchanged. Telemetry history is not moved automatically. The v2.0.0 InfluxDB volume stays on disk until you delete it, and you can export it and optionally import it into the new schema as described below.
+v2.1 renames the Grafana app plugin ID to `openegiz-app` (see [below](#grafana-app-plugin-id-ertis-opentwins-app--openegiz-app)) and replaces InfluxDB 2 and Flux with TimescaleDB and a normalized Telemetry schema ([ADR-0009](docs/adr/0009-normalized-telemetry-on-timescaledb.md)). Twins, Policies, Twin Types, MQTT topics, and Grafana's own data are unchanged. Telemetry history is not moved automatically. The v2.0.0 InfluxDB volume stays on disk until you delete it, and you can export it and optionally import it into the new schema as described below.
 
 ### What changed
 
@@ -71,6 +71,25 @@ docker compose -p openegiz -f deploy/compose/docker-compose.yml exec -T timescal
 ```
 
 The converter maps each `value_<feature>_properties_value` field to feature `<feature>` and each `value_<feature>_properties_<property>` field to `<feature>/<property>`. Matching `..._properties_unit` fields become the `unit` of the value recorded at the same time. v2.0.0 stored a single-property update under the generic field `value`, which does not record the feature name. The converter skips those points and reports how many it skipped. Delete the old volumes (`docker volume rm openegiz_influxdb-data openegiz_influxdb-config`) or the PVC only after you have archived and verified the backup.
+
+### Grafana app plugin ID: `ertis-opentwins-app` → `openegiz-app`
+
+| Contract | v2.0.0 | v2.1 |
+|---|---|---|
+| App plugin ID | `ertis-opentwins-app` | `openegiz-app` |
+| App pages | `/a/ertis-opentwins-app/...` | `/a/openegiz-app/...` |
+| Plugin proxy routes | `/api/plugin-proxy/ertis-opentwins-app/{ditto,dittodevops,extended}/...` | `/api/plugin-proxy/openegiz-app/{ditto,dittodevops,extended}/...` |
+| Unity 3D Scene panel | `ertis-unity-panel` | Unchanged; the new glTF 3D Scene panel is `openegiz-gltf-panel` |
+
+Grafana keys app settings, navigation, and proxy routes by plugin ID, so the old ID stops resolving after the upgrade. One-time steps:
+
+1. **Compose and Helm with the shipped provisioning: nothing to do.** The Plugin Bundle installs `openegiz-app`, deletes a stale `ertis-opentwins-app` directory from the plugins volume, and the provisioning file (`deploy/compose/grafana/provisioning/plugins/openegiz-app.yaml`, or the Helm `grafana` ConfigMap) enables the new ID with the Ditto and Extended API settings. Run `make up` / `make up-prod` or `helm upgrade` as usual, then `make smoke` / `make helm-smoke`.
+2. **Custom provisioning or `grafana.ini`.** Replace `ertis-opentwins-app` with `openegiz-app` in your `apps:` provisioning (`type:`), `[plugins] allow_loading_unsigned_plugins`, and `[navigation.app_sections]`, and add the new glTF 3D Scene panel `openegiz-gltf-panel` to `allow_loading_unsigned_plugins`.
+3. **Settings entered in the UI.** If you configured the app on its Config page instead of provisioning it, open **Administration → Plugins → OpenEgiz → Configuration** and enter the Ditto and Extended API URLs and credentials again; Grafana does not carry them over to the new ID.
+4. **Links and scripts.** Update bookmarks, dashboard links, and scripts that call `/a/ertis-opentwins-app` or `/api/plugin-proxy/ertis-opentwins-app`. Dashboards that use the Unity panel need no change.
+5. **Leftover settings row (optional).** Grafana keeps the old, now unused, `ertis-opentwins-app` row in its `plugin_setting` table. It is harmless; delete it with `DELETE FROM plugin_setting WHERE plugin_id = 'ertis-opentwins-app';` if you want a clean database.
+
+Run these steps in the same maintenance window as the Telemetry storage upgrade above.
 
 ## Migrate from OpenEgiz v1.x to v2.0.0
 

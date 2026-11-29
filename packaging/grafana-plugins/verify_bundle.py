@@ -4,14 +4,16 @@
 Run by `make lint` after `plugins/grafana-app` has been built from source:
 
 1. Source-built app plugin (`plugins/grafana-app/dist/`):
-   - `plugin.json` carries `id == "ertis-opentwins-app"`, `name == "OpenEgiz"`,
+   - `plugin.json` carries `id == "openegiz-app"`, `name == "OpenEgiz"`,
      and preserves ERTIS Research attribution (`info.author.name == "ERTIS"`).
    - `LICENSE` (Apache-2.0) is present in `dist/`.
    - `img/logo-mark.svg` and `img/logo.svg` exist and contain zero `<text`
      elements (self-contained outlined SVGs without external font dependencies).
    - Every chunk pinned in `module.js`'s `sriHashes` matches its SHA-256 SRI
-     digest, and no root `<n>.js` chunk is shipped unpinned.
-2. Vendored Unity 3D Scene panel (`vendor/grafana-plugins/ertis-unity-panel.zip`):
+     digest, and no root JavaScript chunk is shipped unpinned.
+2. Source-built glTF 3D Scene panel: verifies metadata, license, module, SRI
+   and the bundled glTF 2.0 binary sample.
+3. Vendored Unity 3D Scene panel (`vendor/grafana-plugins/ertis-unity-panel.zip`):
    - Unpacks cleanly and `ertis-unity-panel/plugin.json` carries
      `id == "ertis-unity-panel"`.
 
@@ -25,6 +27,7 @@ import base64
 import hashlib
 import json
 import re
+import struct
 import zipfile
 from pathlib import Path
 
@@ -32,7 +35,8 @@ REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 
 SRI_BLOCK = re.compile(rb"sriHashes=\{(.*?)\}", re.S)
 SRI_ENTRY = re.compile(rb"(\d+):\"(sha256-[A-Za-z0-9+/=]+)\"")
-CHUNK_NAME = re.compile(r"^(\d+)\.js$")
+CHUNK_NAMES = re.compile(rb"\.u=(\w+)=>\(\(\{([^}]+)\}\[\1\]\|\|\1\)")
+NAMED_CHUNK = re.compile(rb'(\d+):"([A-Za-z0-9_-]+)"')
 
 
 def sri(blob: bytes) -> str:
@@ -47,77 +51,109 @@ def check_source_app(root: Path) -> list[str]:
 
     plugin_json_path = dist / "plugin.json"
     if not plugin_json_path.is_file():
-        return ["!! ertis-opentwins-app: dist/plugin.json missing"]
+        return ["!! openegiz-app: dist/plugin.json missing"]
 
     meta = json.loads(plugin_json_path.read_text(encoding="utf-8"))
-    if meta.get("id") != "ertis-opentwins-app":
-        out.append(f"!! ertis-opentwins-app: plugin id is {meta.get('id')!r}, want 'ertis-opentwins-app'")
+    if meta.get("id") != "openegiz-app":
+        out.append(f"!! openegiz-app: plugin id is {meta.get('id')!r}, want 'openegiz-app'")
     elif meta.get("name") != "OpenEgiz":
-        out.append(f"!! ertis-opentwins-app: plugin name is {meta.get('name')!r}, want 'OpenEgiz'")
+        out.append(f"!! openegiz-app: plugin name is {meta.get('name')!r}, want 'OpenEgiz'")
     else:
-        out.append(f"    ertis-opentwins-app: id {meta['id']} name {meta['name']!r} v{meta.get('info', {}).get('version')}")
+        out.append(f"    openegiz-app: id {meta['id']} name {meta['name']!r} v{meta.get('info', {}).get('version')}")
 
     author = meta.get("info", {}).get("author", {}).get("name")
     if author != "ERTIS":
-        out.append(f"!! ertis-opentwins-app: info.author.name is {author!r}, must preserve 'ERTIS'")
+        out.append(f"!! openegiz-app: info.author.name is {author!r}, must preserve 'ERTIS'")
 
     license_path = dist / "LICENSE"
     if not license_path.is_file() or "Apache License" not in license_path.read_text(encoding="utf-8", errors="replace"):
-        out.append("!! ertis-opentwins-app: dist/LICENSE missing or not Apache-2.0")
+        out.append("!! openegiz-app: dist/LICENSE missing or not Apache-2.0")
     else:
-        out.append("    ertis-opentwins-app: Apache-2.0 LICENSE present")
+        out.append("    openegiz-app: Apache-2.0 LICENSE present")
 
     for svg_rel in ("img/logo-mark.svg", "img/logo.svg", "img/logo-light.svg", "img/default-twin.svg"):
         svg_path = dist / svg_rel
         if not svg_path.is_file():
-            out.append(f"!! ertis-opentwins-app: missing {svg_rel}")
+            out.append(f"!! openegiz-app: missing {svg_rel}")
             continue
         svg_text = svg_path.read_text(encoding="utf-8")
         if "<text" in svg_text.lower():
-            out.append(f"!! ertis-opentwins-app: {svg_rel} contains <text> element (must be outlined paths)")
+            out.append(f"!! openegiz-app: {svg_rel} contains <text> element (must be outlined paths)")
         else:
-            out.append(f"    ertis-opentwins-app: {svg_rel} ok (self-contained outlined SVG)")
+            out.append(f"    openegiz-app: {svg_rel} ok (self-contained outlined SVG)")
 
+    return out + check_module(dist, "openegiz-app")
+
+
+def check_source_gltf(root: Path) -> list[str]:
+    plugin_id = "openegiz-gltf-panel"
+    dist = root / "plugins" / "gltf-panel" / "dist"
+    if not (dist / "plugin.json").is_file():
+        return [f"!! {plugin_id}: dist/plugin.json missing (run npm run build)"]
+    out = []
+    meta = json.loads((dist / "plugin.json").read_text(encoding="utf-8"))
+    if meta.get("id") != plugin_id or meta.get("name") != "OpenEgiz 3D Scene (glTF)":
+        out.append(f"!! {plugin_id}: unexpected plugin id or name")
+    license_path = dist / "LICENSE"
+    if not license_path.is_file() or "Apache License" not in license_path.read_text(encoding="utf-8"):
+        out.append(f"!! {plugin_id}: dist/LICENSE missing or not Apache-2.0")
+    sample = dist / "static" / "pump-station.glb"
+    if not sample.is_file():
+        out.append(f"!! {plugin_id}: missing sample 3D Scene")
+    else:
+        blob = sample.read_bytes()
+        if len(blob) < 20 or len(blob) >= 200_000 or struct.unpack("<4sII", blob[:12]) != (b"glTF", 2, len(blob)):
+            out.append(f"!! {plugin_id}: invalid sample glTF 2.0 header or size")
+        else:
+            out.append(f"    {plugin_id}: sample glTF 2.0 header ok ({len(blob)} bytes)")
+    return out + check_module(dist, plugin_id)
+
+
+def check_module(dist: Path, plugin_id: str) -> list[str]:
+    out: list[str] = []
     module_path = dist / "module.js"
     if not module_path.is_file():
-        out.append("!! ertis-opentwins-app: dist/module.js missing")
+        out.append(f"!! {plugin_id}: dist/module.js missing")
         return out
 
-    root_chunks = {
-        int(m.group(1)): p
-        for p in dist.iterdir()
-        if p.is_file() and (m := CHUNK_NAME.match(p.name))
-    }
-
+    root_chunks = {p.name: p for p in dist.glob("*.js") if p.is_file() and p != module_path}
     module = module_path.read_bytes()
+    names_block = CHUNK_NAMES.search(module)
+    names = (
+        {int(cid): name.decode() for cid, name in NAMED_CHUNK.findall(names_block.group(2))}
+        if names_block else {}
+    )
     block = SRI_BLOCK.search(module)
     if block is None:
         if root_chunks:
             out.append(
-                f"!! ertis-opentwins-app: numeric chunk(s) {sorted(root_chunks)} shipped without sriHashes block"
+                f"!! {plugin_id}: chunk(s) {sorted(root_chunks)} shipped without sriHashes block"
             )
         else:
-            out.append("    ertis-opentwins-app: no sriHashes block (single-chunk plugin)")
+            out.append(f"    {plugin_id}: no sriHashes block (single-chunk plugin)")
         return out
 
-    pinned = {int(cid): digest.decode() for cid, digest in SRI_ENTRY.findall(block.group(1))}
+    pinned = {
+        f"{names.get(int(cid), cid.decode())}.js": digest.decode()
+        for cid, digest in SRI_ENTRY.findall(block.group(1))
+    }
     if not pinned:
-        out.append("!! ertis-opentwins-app: sriHashes block parses to no entries")
+        out.append(f"!! {plugin_id}: sriHashes block parses to no entries")
         return out
 
-    for cid, want in sorted(pinned.items()):
-        if cid not in root_chunks:
-            out.append(f"!! ertis-opentwins-app: chunk {cid}.js pinned but absent from dist/")
+    for filename, want in sorted(pinned.items()):
+        if filename not in root_chunks:
+            out.append(f"!! {plugin_id}: chunk {filename} pinned but absent from dist/")
             continue
-        actual = sri(root_chunks[cid].read_bytes())
+        actual = sri(root_chunks[filename].read_bytes())
         if actual != want:
-            out.append(f"!! ertis-opentwins-app: chunk {cid} SRI drift: pinned {want}, actual {actual}")
+            out.append(f"!! {plugin_id}: chunk {filename} SRI drift: pinned {want}, actual {actual}")
         else:
-            out.append(f"    ertis-opentwins-app: chunk {cid} SRI ok  {actual}")
+            out.append(f"    {plugin_id}: chunk {filename} SRI ok  {actual}")
 
     unpinned = sorted(set(root_chunks) - set(pinned))
     if unpinned:
-        out.append(f"!! ertis-opentwins-app: chunk(s) {unpinned} shipped unpinned in sriHashes")
+        out.append(f"!! {plugin_id}: chunk(s) {unpinned} shipped unpinned in sriHashes")
 
     return out
 
@@ -152,6 +188,11 @@ def main() -> int:
     print("== source-built app plugin (plugins/grafana-app/dist/)", flush=True)
     failures = 0
     for line in check_source_app(root):
+        print(line)
+        failures += line.startswith("!!")
+
+    print("\n== source-built glTF panel (plugins/gltf-panel/dist/)", flush=True)
+    for line in check_source_gltf(root):
         print(line)
         failures += line.startswith("!!")
 

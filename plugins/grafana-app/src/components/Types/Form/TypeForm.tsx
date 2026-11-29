@@ -1,5 +1,6 @@
 import { AppPluginMeta, KeyValue } from '@grafana/data';
 import { Alert, Spinner } from '@grafana/ui';
+import { t } from '@grafana/i18n';
 import { ThingForm } from 'components/Things/Form/ThingForm';
 import React, { useEffect, useState, useCallback } from 'react';
 import { createOrUpdateTypeToBeChildService } from 'services/TypesCompositionService';
@@ -40,7 +41,7 @@ export const TypeForm = ({ meta, typeId, parentId }: TypeFormProps) => {
       .catch((err) => {
         console.error('Error fetching type data', err);
         if (!cancelled) {
-          setLoadError(`Failed to load twin type "${typeId}".`);
+          setLoadError(t('types.form.load-failed', 'Failed to load Twin Type "{{id}}".', { id: typeId, interpolation: { escapeValue: false } }));
         }
       })
       .finally(() => {
@@ -79,7 +80,12 @@ export const TypeForm = ({ meta, typeId, parentId }: TypeFormProps) => {
   }
 
   if (typeId && (loadError || !typeInfo)) {
-    return <Alert title="Error loading twin type">{loadError || `Twin type "${typeId}" could not be loaded.`}</Alert>;
+    return (
+      <Alert title={t('types.form.load-error-title', 'Error loading Twin Type')}>
+        {loadError ||
+          t('types.form.not-loaded', 'Twin Type "{{id}}" could not be loaded.', { id: typeId, interpolation: { escapeValue: false } })}
+      </Alert>
+    );
   }
 
   return (

@@ -1,15 +1,24 @@
 import React, { useState, ChangeEvent } from 'react';
 import { lastValueFrom } from 'rxjs';
 import { css } from '@emotion/css';
-import { Button, Field, Input, SecretInput, useTheme2, Alert, VerticalGroup } from '@grafana/ui';
+import { Button, Field, Input, SecretInput, useTheme2, Alert, VerticalGroup, Checkbox } from '@grafana/ui';
+import { t } from '@grafana/i18n';
 import { PluginConfigPageProps, AppPluginMeta, PluginMeta, GrafanaTheme2 } from '@grafana/data';
 import { getBackendSrv } from '@grafana/runtime';
+import { isSettingEnabled } from 'telemetry/deviceSnippets';
+import { DEFAULT_TELEMETRY_DATASOURCE_UID } from 'telemetry/historySource';
 
 export type JsonData = {
   dittoURL?: string;
   extendedURL?: string;
   dittoUsername?: string;
   dittoDevopsUsername?: string;
+  mqttPublicHost?: string;
+  mqttPublicPort?: number | string;
+  mqttTls?: boolean | string;
+  mqttAuthRequired?: boolean | string;
+  mqttUsername?: string;
+  telemetryDatasourceUid?: string;
 };
 
 export type MySecureJsonData = {
@@ -77,6 +86,12 @@ const AppConfig = ({ plugin }: Props) => {
     extendedURL: jsonData?.extendedURL || '',
     dittoUsername: jsonData?.dittoUsername || '',
     dittoDevopsUsername: jsonData?.dittoDevopsUsername || '',
+    mqttPublicHost: jsonData?.mqttPublicHost || '',
+    mqttPublicPort: jsonData?.mqttPublicPort ?? '',
+    mqttTls: isSettingEnabled(jsonData?.mqttTls),
+    mqttAuthRequired: isSettingEnabled(jsonData?.mqttAuthRequired),
+    mqttUsername: jsonData?.mqttUsername || '',
+    telemetryDatasourceUid: jsonData?.telemetryDatasourceUid || DEFAULT_TELEMETRY_DATASOURCE_UID,
   });
 
   const [secureSettings, setSecureSettings] = useState<MySecureJsonData>({});
@@ -91,11 +106,18 @@ const AppConfig = ({ plugin }: Props) => {
     settings.dittoDevopsUsername !== initialUsernames.devops && !secureSettings.dittoDevopsPassword;
 
   const handleChange = (key: keyof JsonData) => (event: ChangeEvent<HTMLInputElement>) => {
-    let value = event.target.value.trim();
-    if ((key === 'dittoURL' || key === 'extendedURL') && value.endsWith('/')) {
+    let value: string | number = event.target.value.trim();
+    if ((key === 'dittoURL' || key === 'extendedURL') && typeof value === 'string' && value.endsWith('/')) {
       value = value.slice(0, -1);
     }
+    if (key === 'mqttPublicPort') {
+      value = value === '' ? '' : Number(value);
+    }
     setSettings((prev) => ({ ...prev, [key]: value }));
+  };
+
+  const handleBoolChange = (key: 'mqttTls' | 'mqttAuthRequired') => (event: ChangeEvent<HTMLInputElement>) => {
+    setSettings((prev) => ({ ...prev, [key]: event.target.checked }));
   };
 
   const onSecretChange = (key: keyof MySecureJsonData) => (event: ChangeEvent<HTMLInputElement>) => {
@@ -106,12 +128,16 @@ const AppConfig = ({ plugin }: Props) => {
     setSecureSettings((prev) => ({ ...prev, [key]: '' }));
   };
 
-  const isSettingsValid = Boolean(
-    settings.dittoURL &&
-      settings.extendedURL &&
-      settings.dittoUsername &&
-      ((secureJsonFields?.dittoPassword && !isDittoAuthDesync) || secureSettings.dittoPassword)
-  );
+  const port = Number(settings.mqttPublicPort);
+  const invalidPort = settings.mqttPublicPort !== '' && (!Number.isInteger(port) || port < 1 || port > 65535);
+  const isSettingsValid =
+    !invalidPort &&
+    Boolean(
+      settings.dittoURL &&
+        settings.extendedURL &&
+        settings.dittoUsername &&
+        ((secureJsonFields?.dittoPassword && !isDittoAuthDesync) || secureSettings.dittoPassword)
+    );
 
   const onSave = () => {
     const finalSecureJsonData: MySecureJsonData = { ...secureSettings };
@@ -126,10 +152,13 @@ const AppConfig = ({ plugin }: Props) => {
       );
     }
 
+    // Merge into existing jsonData and keep all secure fields (never replace wholesale).
+    const mergedJsonData: JsonData = { ...jsonData, ...settings };
+
     updatePluginAndReload(plugin.meta.id, {
       enabled,
       pinned,
-      jsonData: settings,
+      jsonData: mergedJsonData,
       secureJsonData: finalSecureJsonData,
     });
   };
@@ -138,32 +167,38 @@ const AppConfig = ({ plugin }: Props) => {
     updatePluginAndReload(plugin.meta.id, {
       enabled: shouldEnable,
       pinned: shouldEnable,
-      jsonData: settings,
+      jsonData: { ...jsonData, ...settings },
     });
   };
 
   return (
     <div className={styles.container}>
       <div style={{ marginBottom: theme.spacing(4) }}>
-        <Alert title={enabled ? 'Plugin Enabled' : 'Plugin Disabled'} severity={enabled ? 'success' : 'warning'}>
+        <Alert title={
+            enabled
+              ? t('config.status.enabled', 'Plugin enabled')
+              : t('config.status.disabled', 'Plugin disabled')
+          } severity={enabled ? 'success' : 'warning'}>
           {enabled
-            ? 'The OpenEgiz plugin is active and ready to use.'
-            : 'Enable this plugin to start interacting with your Eclipse Ditto instance.'}
+            ? t('config.status.active', 'The OpenEgiz plugin is active and ready to use.')
+            : t('config.status.enable-help', 'Enable this plugin to start interacting with your Eclipse Ditto instance.')}
           <div style={{ marginTop: theme.spacing(2) }}>
             <Button size="sm" variant={enabled ? 'secondary' : 'primary'} onClick={() => onTogglePlugin(!enabled)}>
-              {enabled ? 'Disable Plugin' : 'Enable Plugin'}
+              {enabled
+                ? t('config.status.disable', 'Disable plugin')
+                : t('config.status.enable', 'Enable plugin')}
             </Button>
           </div>
         </Alert>
       </div>
 
       <div className={styles.sectionCard}>
-        <h3 className={styles.sectionTitle}>Connectivity</h3>
+        <h3 className={styles.sectionTitle}>{t('config.connectivity.title', 'Connectivity')}</h3>
         <p className={styles.sectionDescription}>
-          Configure the endpoints for your Eclipse Ditto instance. These URLs will be used for all API requests.
+          {t('config.connectivity.description', 'Configure the endpoints for your Eclipse Ditto instance. These URLs will be used for all API requests.')}
         </p>
 
-        <Field label="Eclipse Ditto URL" description="The base API URL for your Ditto instance." required>
+        <Field label={t('config.connectivity.ditto-url', 'Eclipse Ditto URL')} description={t('config.connectivity.ditto-url-help', 'The base API URL for your Ditto instance.')} required>
           <Input
             width={60}
             value={settings.dittoURL}
@@ -172,7 +207,7 @@ const AppConfig = ({ plugin }: Props) => {
           />
         </Field>
 
-        <Field label="Extended API URL" description="Endpoint for the OpenEgiz Extended API." required>
+        <Field label={t('config.connectivity.extended-url', 'Extended API URL')} description={t('config.connectivity.extended-url-help', 'Endpoint for the OpenEgiz Extended API.')} required>
           <Input
             width={60}
             value={settings.extendedURL}
@@ -183,21 +218,25 @@ const AppConfig = ({ plugin }: Props) => {
       </div>
 
       <div className={styles.sectionCard}>
-        <h3 className={styles.sectionTitle}>Authentication</h3>
+        <h3 className={styles.sectionTitle}>{t('config.auth.title', 'Authentication')}</h3>
         <p className={styles.sectionDescription}>
-          Securely manage Eclipse Ditto credentials. Passwords are encrypted and stored securely within Grafana.
+          {t('config.auth.description', 'Securely manage Eclipse Ditto credentials. Passwords are encrypted and stored securely within Grafana.')}
         </p>
 
-        <div className={styles.subTitle}>Standard Access</div>
+        <div className={styles.subTitle}>{t('config.auth.standard', 'Standard access')}</div>
         <VerticalGroup spacing="none">
-          <Field label="Username" required>
+          <Field label={t('common.username', 'Username')} required>
             <Input width={40} value={settings.dittoUsername} onChange={handleChange('dittoUsername')} />
           </Field>
           <Field
-            label="Password"
-            description="If changed, the Basic Auth token will be regenerated."
+            label={t('common.password', 'Password')}
+            description={t('config.auth.token-help', 'If changed, the Basic Auth token will be regenerated.')}
             invalid={isDittoAuthDesync}
-            error={isDittoAuthDesync ? 'Username changed. Please re-enter password to update the hash.' : undefined}
+            error={
+              isDittoAuthDesync
+                ? t('config.auth.reenter', 'Username changed. Please re-enter the password.')
+                : undefined
+            }
             required
           >
             <SecretInput
@@ -211,17 +250,21 @@ const AppConfig = ({ plugin }: Props) => {
         </VerticalGroup>
 
         <div className={styles.subTitle} style={{ marginTop: theme.spacing(4) }}>
-          DevOps Access
+          {t('config.auth.devops', 'DevOps access')}
         </div>
         <VerticalGroup spacing="none">
-          <Field label="DevOps Username" required>
+          <Field label={t('config.auth.devops-username', 'DevOps Username')} required>
             <Input width={40} value={settings.dittoDevopsUsername} onChange={handleChange('dittoDevopsUsername')} />
           </Field>
           <Field
-            label="DevOps Password"
-            description="If changed, the Basic Auth token will be regenerated."
+            label={t('config.auth.devops-password', 'DevOps Password')}
+            description={t('config.auth.token-help', 'If changed, the Basic Auth token will be regenerated.')}
             invalid={isDevopsAuthDesync}
-            error={isDevopsAuthDesync ? 'Username changed. Please re-enter password.' : undefined}
+            error={
+              isDevopsAuthDesync
+                ? t('config.auth.reenter', 'Username changed. Please re-enter the password.')
+                : undefined
+            }
             required
           >
             <SecretInput
@@ -235,16 +278,98 @@ const AppConfig = ({ plugin }: Props) => {
         </VerticalGroup>
       </div>
 
+      <div className={styles.sectionCard}>
+        <h3 className={styles.sectionTitle}>{t('config.telemetry.title', 'Telemetry & devices')}</h3>
+        <p className={styles.sectionDescription}>
+          {t(
+            'config.telemetry.description',
+            'Configure device connection snippets and the datasource for Telemetry sparklines.'
+          )}
+        </p>
+
+        <Field
+          label={t('config.telemetry.public-host', 'MQTT public host')}
+          description={t('config.telemetry.public-host-description', 'Defaults to this Grafana host.')}
+        >
+          <Input
+            width={40}
+            value={settings.mqttPublicHost}
+            placeholder={typeof window !== 'undefined' ? window.location.hostname : 'localhost'}
+            onChange={handleChange('mqttPublicHost')}
+          />
+        </Field>
+
+        <Field
+          invalid={invalidPort}
+          error={invalidPort ? t('config.telemetry.invalid-port', 'Enter a port from 1 to 65535.') : undefined}
+          label={t('config.telemetry.public-port', 'MQTT public port')}
+          description={t(
+            'config.telemetry.public-port-description',
+            '1883 plain, 8883 with TLS. Leave empty for the default.'
+          )}
+        >
+          <Input
+            width={20}
+            type="number"
+            value={settings.mqttPublicPort ?? ''}
+            placeholder={settings.mqttTls ? '8883' : '1883'}
+            onChange={handleChange('mqttPublicPort')}
+          />
+        </Field>
+
+        <Field label={t('config.telemetry.tls', 'Use TLS (MQTTS)')}>
+          <Checkbox
+            id="appcfg-mqtt-tls"
+            checked={Boolean(settings.mqttTls)}
+            label={t('config.telemetry.tls-label', 'Use a CA file to verify the broker')}
+            onChange={handleBoolChange('mqttTls')}
+          />
+        </Field>
+
+        <Field label={t('config.telemetry.auth', 'Broker authentication')}>
+          <Checkbox
+            id="appcfg-mqtt-auth"
+            checked={Boolean(settings.mqttAuthRequired)}
+            label={t('config.telemetry.auth-label', 'Require username and password')}
+            onChange={handleBoolChange('mqttAuthRequired')}
+          />
+        </Field>
+
+        <Field label={t('config.telemetry.username', 'MQTT username')}>
+          <Input
+            width={30}
+            value={settings.mqttUsername}
+            placeholder="openegiz"
+            onChange={handleChange('mqttUsername')}
+          />
+        </Field>
+
+        <Field
+          label={t('config.telemetry.datasource', 'Telemetry datasource UID')}
+          description={t(
+            'config.telemetry.datasource-description',
+            'PostgreSQL (TimescaleDB) datasource used for Telemetry sparklines.'
+          )}
+        >
+          <Input
+            width={40}
+            value={settings.telemetryDatasourceUid}
+            placeholder={DEFAULT_TELEMETRY_DATASOURCE_UID}
+            onChange={handleChange('telemetryDatasourceUid')}
+          />
+        </Field>
+      </div>
+
       <div className={styles.actionBar}>
         <span style={{ color: theme.colors.text.secondary }}>
           {isDittoAuthDesync || isDevopsAuthDesync
-            ? 'Username modified: You must re-enter the password to generate a new token.'
+            ? t('config.save.reenter', 'Username modified: You must re-enter the password to generate a new token.')
             : isSettingsValid
-              ? 'Configuration looks good.'
-              : 'Please fill in all required fields.'}
+            ? t('config.save.valid', 'Configuration looks good.')
+            : t('config.save.incomplete', 'Please fill in all required fields.')}
         </span>
         <Button size="lg" variant="primary" onClick={onSave} disabled={!isSettingsValid}>
-          Save Configuration
+          {t('config.save.button', 'Save configuration')}
         </Button>
       </div>
     </div>

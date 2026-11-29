@@ -1,5 +1,6 @@
 import React from 'react';
 import { LinkButton } from '@grafana/ui';
+import { t } from '@grafana/i18n';
 import { useNavigate } from 'react-router';
 import { defaultIfNoExist, imageIsUndefined } from 'utils/auxFunctions/general';
 import { ThingCardProps } from '../ThingsList.types';
@@ -41,8 +42,8 @@ export const ThingCard: React.FC<ThingCardProps> = ({ thing, isEditor, isCompact
                     </div>
                     {isEditor && (
                         <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: '4px' }}>
-                            <LinkButton fill='text' variant='secondary' size="sm" icon="pen" tooltip="Edit" onClick={handleEditClick} />
-                            <LinkButton fill='text' variant='destructive' size="sm" icon="trash-alt" tooltip="Delete" onClick={(e) => { e.preventDefault(); onDelete(thing.thingId); }} />
+                            <LinkButton fill='text' variant='secondary' size="sm" icon="pen" tooltip={t('common.edit', 'Edit')} onClick={handleEditClick} />
+                            <LinkButton fill='text' variant='destructive' size="sm" icon="trash-alt" tooltip={t('common.delete', 'Delete')} onClick={(e) => { e.preventDefault(); onDelete(thing.thingId); }} />
                         </div>
                     )}
                 </div>
@@ -57,7 +58,7 @@ export const ThingCard: React.FC<ThingCardProps> = ({ thing, isEditor, isCompact
             <div className={styles.cardWrapper}>
                 {/* 1. Imagen Superior */}
                 <div className={styles.imageContainer}>
-                    {parentCount && <div className={styles.parentBadge}>x{parentCount} children</div>}
+                    {parentCount && <div className={styles.parentBadge}>{t('things.card.children', 'x{{total}} children', { total: parentCount, interpolation: { escapeValue: false } })}</div>}
                     <div onClick={handleCardClick} className={styles.linkReset}>
                         <img src={imageUrl} className={styles.image} alt={name} loading="lazy" />
                     </div>
@@ -75,8 +76,8 @@ export const ThingCard: React.FC<ThingCardProps> = ({ thing, isEditor, isCompact
                 {/* 3. Pie de acciones (Solo si es editor) */}
                 {isEditor && (
                     <div className={styles.cardActions}>
-                        <LinkButton fill='text' variant='secondary' size="sm" icon="pen" tooltip="Edit" onClick={handleEditClick} />
-                        <LinkButton fill='text' variant='destructive' size="sm" icon="trash-alt" tooltip="Delete" onClick={(e) => { e.preventDefault(); onDelete(thing.thingId); }} />
+                        <LinkButton fill='text' variant='secondary' size="sm" icon="pen" tooltip={t('common.edit', 'Edit')} onClick={handleEditClick} />
+                        <LinkButton fill='text' variant='destructive' size="sm" icon="trash-alt" tooltip={t('common.delete', 'Delete')} onClick={(e) => { e.preventDefault(); onDelete(thing.thingId); }} />
                     </div>
                 )}
             </div>

@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router';
 import { SelectableValue, AppEvents } from '@grafana/data';
 import { getAppEvents } from '@grafana/runtime';
+import { t } from '@grafana/i18n';
 import { IDittoThing, IDittoThingData, IAttribute, IFeature, IThingId } from 'utils/interfaces/dittoThing';
 import { enumOptions, basicAttributesConst, staticAttributesConst, restrictedAttributesConst } from 'utils/data/consts';
 import { checkIsEditor } from 'utils/auxFunctions/auth';
@@ -185,7 +186,10 @@ export const useThingForm = ({ thingToEdit, isType, funcFromType, funcFromZero, 
         if (!thingIdField.id || !thingIdField.namespace) {
             appEvents.publish({
                 type: AppEvents.alertWarning.name,
-                payload: ['Validation Error', 'Namespace and ID are required.']
+                payload: [
+                    t('things.toast.validation-title', 'Validation error'),
+                    t('things.toast.id-required', 'Namespace and ID are required.'),
+                ]
             });
             return;
         }
@@ -220,7 +224,12 @@ export const useThingForm = ({ thingToEdit, isType, funcFromType, funcFromZero, 
 
             appEvents.publish({
                 type: AppEvents.alertSuccess.name,
-                payload: [`Success`, `${isType ? 'Type' : 'Twin'} saved successfully.`]
+                payload: [
+                    t('things.toast.success-title', 'Success'),
+                    isType
+                        ? t('things.toast.type-saved', 'Twin Type saved successfully.')
+                        : t('things.toast.twin-saved', 'Twin saved successfully.'),
+                ]
             });
 
             goBackToList();
@@ -229,13 +238,13 @@ export const useThingForm = ({ thingToEdit, isType, funcFromType, funcFromZero, 
             console.error("API Error details:", e);
 
             // Intentamos mostrar detalles del error si la API devuelve mensaje
-            let errorMsg = "Check console for details.";
+            let errorMsg = t('things.toast.check-console', 'Check console for details.');
             if (e.data && e.data.message) { errorMsg = e.data.message; }
             else if (e.message) { errorMsg = e.message; }
 
             appEvents.publish({
                 type: AppEvents.alertError.name,
-                payload: ['Bad Request / Error', errorMsg]
+                payload: [t('things.toast.request-failed', 'Request failed'), errorMsg]
             });
         } finally {
             setIsLoading(false);

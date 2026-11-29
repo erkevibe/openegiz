@@ -2,6 +2,7 @@ import React, { useState, useEffect, Fragment, ChangeEvent } from 'react';
 import { AppEvents, SelectableValue } from "@grafana/data";
 import { useTheme2, Icon, Input, Button, Form, FormAPI, Select, InlineLabel } from '@grafana/ui';
 import { getAppEvents } from '@grafana/runtime';
+import { t } from '@grafana/i18n';
 import { useNavigate } from 'react-router';
 
 // Services & Interfaces
@@ -42,14 +43,14 @@ export function HierarchyItems({ id, labels, funcGet, funcUpdate, funcUnlink, fu
             setTimeout(getThings, 1500)
             appEvents.publish({
                 type: AppEvents.alertSuccess.name,
-                payload: [`${elemToUnlink} has been unlinked correctly`],
+                payload: [t('types.hierarchy.unlinked', '{{id}} has been unlinked', { id: elemToUnlink, interpolation: { escapeValue: false } })],
             });
         }).catch(() => {
             console.log("error")
             getThings()
             appEvents.publish({
                 type: AppEvents.alertError.name,
-                payload: [`${elemToUnlink} has not been unlinked correctly`],
+                payload: [t('types.hierarchy.unlink-failed', '{{id}} could not be unlinked', { id: elemToUnlink, interpolation: { escapeValue: false } })],
             });
         })
     }
@@ -61,7 +62,7 @@ export function HierarchyItems({ id, labels, funcGet, funcUpdate, funcUnlink, fu
             console.log("error")
             appEvents.publish({
                 type: AppEvents.alertError.name,
-                payload: [`Error getting things`],
+                payload: [t('types.hierarchy.fetch-failed', 'Error getting Twin Types')],
             });
         }).finally(() => setShowNotification(enumNotification.READY))
     }
@@ -83,13 +84,15 @@ export function HierarchyItems({ id, labels, funcGet, funcUpdate, funcUnlink, fu
             setTimeout(getThings, 1000)
             appEvents.publish({
                 type: AppEvents.alertSuccess.name,
-                payload: [`${id} has been edited correctly`],
+                payload: [t('types.hierarchy.updated', '{{id}} has been updated', { id, interpolation: { escapeValue: false } })],
             });
         }).catch(() => {
             getThings()
             appEvents.publish({
                 type: AppEvents.alertError.name,
-                payload: [`${id} has not been edited correctly, please check the data you have entered`],
+                payload: [
+                    t('types.hierarchy.update-failed', '{{id}} could not be updated. Check the data you have entered.', { id, interpolation: { escapeValue: false } }),
+                ],
             });
         })
     }
@@ -139,19 +142,19 @@ export function HierarchyItems({ id, labels, funcGet, funcUpdate, funcUnlink, fu
                 <div className='row mt-2'>
                     <div className="col-12 col-xl-5 mt-1">
                         <div style={{ display: 'flex', alignContent: 'center', width: '100%' }}>
-                            <InlineLabel style={{ width: '80px', backgroundColor: theme.colors.secondary.main }}>{labels.id}</InlineLabel>
+                            <InlineLabel style={{ minWidth: '80px', width: 'auto', backgroundColor: theme.colors.secondary.main }}>{labels.id}</InlineLabel>
                             <Input {...register("id")} id={"input_id_" + pid} value={thing.id} readOnly={true} />
                         </div>
                     </div>
                     <div className="col-12 col-xl-3 mt-1">
                         <div style={{ display: 'flex', alignContent: 'center', width: '100%' }}>
-                            <InlineLabel style={{ width: '80px', backgroundColor: theme.colors.secondary.main, overflow: 'hidden', lineHeight: '1em' }}>{labels.number}</InlineLabel>
+                            <InlineLabel style={{ minWidth: '80px', width: 'auto', backgroundColor: theme.colors.secondary.main, overflow: 'hidden', lineHeight: '1em' }}>{labels.number}</InlineLabel>
                             <Input {...register("num")} id={"input_num_" + pid} type="text" value={thing.num} onChange={(e) => handleOnChangeInputNum(e, thing.id)} disabled={showNotification === enumNotification.LOADING} />
                         </div>
                     </div>
                     <div className="col-12 col-xl-4 mt-1" style={{ display: 'flex', justifyContent: 'flex-end' }}>
-                        <Button type='submit' variant='secondary' style={{ marginRight: '5px', width: '100%', justifyContent: 'center' }} disabled={showNotification === enumNotification.LOADING}>Update</Button>
-                        <Button type='button' variant='destructive' style={{ marginRight: '5px' }} onClick={() => handleUnlink(thing.id)} disabled={showNotification === enumNotification.LOADING}>Unlink</Button>
+                        <Button type='submit' variant='secondary' style={{ marginRight: '5px', width: '100%', justifyContent: 'center' }} disabled={showNotification === enumNotification.LOADING}>{t('types.hierarchy.update', 'Update')}</Button>
+                        <Button type='button' variant='destructive' style={{ marginRight: '5px' }} onClick={() => handleUnlink(thing.id)} disabled={showNotification === enumNotification.LOADING}>{t('types.hierarchy.unlink', 'Unlink')}</Button>
                         
                         <Button 
                             type='button' 
@@ -159,7 +162,7 @@ export function HierarchyItems({ id, labels, funcGet, funcUpdate, funcUnlink, fu
                             icon='external-link-alt' 
                             onClick={() => handleGoToDetails(thing.id)} 
                             disabled={showNotification === enumNotification.LOADING}
-                            tooltip="Go to details"
+                            tooltip={t('types.hierarchy.details', 'Go to details')}
                         />
                     </div>
                 </div>
@@ -170,7 +173,7 @@ export function HierarchyItems({ id, labels, funcGet, funcUpdate, funcUnlink, fu
     const newChildForm = <div className='row mt-3'>
         <div className="col-12 col-xl-5 mt-1">
             <div style={{ display: 'flex', alignContent: 'center', width: '100%' }}>
-                <InlineLabel style={{ width: '80px', backgroundColor: theme.colors.secondary.main }}>{labels.id}</InlineLabel>
+                <InlineLabel style={{ minWidth: '80px', width: 'auto', backgroundColor: theme.colors.secondary.main }}>{labels.id}</InlineLabel>
                 <Select
                     options={options}
                     value={selected}
@@ -181,17 +184,17 @@ export function HierarchyItems({ id, labels, funcGet, funcUpdate, funcUnlink, fu
         </div>
         <div className="col-12 col-xl-3 mt-1">
             <div style={{ display: 'flex', alignContent: 'center', width: '100%' }}>
-                <InlineLabel style={{ width: '80px', backgroundColor: theme.colors.secondary.main, overflow: 'hidden', lineHeight: '1em' }}>{labels.number}</InlineLabel>
+                <InlineLabel style={{ minWidth: '80px', width: 'auto', backgroundColor: theme.colors.secondary.main, overflow: 'hidden', lineHeight: '1em' }}>{labels.number}</InlineLabel>
                 <Input type="number" value={newLink.num} onChange={(v) => setNewLink({ ...newLink, num: Number(v.currentTarget.value) })} disabled={showNotification === enumNotification.LOADING} />
             </div>
         </div>
         <div className="col-12 col-xl-4 mt-1" style={{ display: 'flex', justifyContent: 'flex-end' }}>
-            <Button type='button' fullWidth onClick={() => { handleOnSubmit(newLink); cleanNewThing() }} disabled={showNotification === enumNotification.LOADING || selected === undefined || (selected.value !== undefined && selected.value.trim()) === ''}>Add {labels.buttonsText}</Button>
+            <Button type='button' fullWidth onClick={() => { handleOnSubmit(newLink); cleanNewThing() }} disabled={showNotification === enumNotification.LOADING || selected === undefined || (selected.value !== undefined && selected.value.trim()) === ''}>{labels.add}</Button>
         </div>
     </div>
 
     const noChildren = (things.length < 1) ?
-        <h5 style={{ textAlign: 'center', marginTop: '20px' }}>There are no items</h5> : <div></div>;
+        <h5 style={{ textAlign: 'center', marginTop: '20px' }}>{t('types.hierarchy.empty', 'There are no items')}</h5> : <div></div>;
 
     return (
         <Fragment>
@@ -201,12 +204,12 @@ export function HierarchyItems({ id, labels, funcGet, funcUpdate, funcUnlink, fu
                         value={value}
                         prefix={<Icon name="search" />}
                         onChange={handleOnChangeSearch}
-                        placeholder="Search"
+                        placeholder={t('common.search', 'Search')}
                     />
                 </div>
                 {onCreate && (
                     <Button icon="plus" variant="primary" onClick={onCreate}>
-                        New Type
+                        {t('things.list.new-type', 'New Twin Type')}
                     </Button>
                 )}
             </div>

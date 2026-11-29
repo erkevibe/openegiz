@@ -3,20 +3,23 @@ import { css } from '@emotion/css';
 import { GrafanaTheme2 } from '@grafana/data';
 import { useStyles2, useTheme2, TabsBar, Tab, IconName } from '@grafana/ui';
 import { useLocation, useNavigate } from 'react-router';
+import { t } from '@grafana/i18n';
+import { LanguagePicker } from '../../i18n/LanguagePicker';
 import logoDarkSrc from '../../img/logo.svg';
 import logoLightSrc from '../../img/logo-light.svg';
 
 interface NavItem {
-  label: string;
+  label: () => string;
   id: string;
   icon: IconName;
 }
 
+// Labels are functions: t() must run at render time, never at module scope.
 const NAV_ITEMS: NavItem[] = [
-  { label: 'Twins', id: 'twins', icon: 'cube' },
-  { label: 'Types', id: 'types', icon: 'sitemap' },
-  { label: 'Connections', id: 'connections', icon: 'plug' },
-  { label: 'Policies', id: 'policies', icon: 'shield' },
+  { label: () => t('app.nav.twins', 'Twins'), id: 'twins', icon: 'cube' },
+  { label: () => t('app.nav.types', 'Twin Types'), id: 'types', icon: 'sitemap' },
+  { label: () => t('app.nav.connections', 'Connections'), id: 'connections', icon: 'plug' },
+  { label: () => t('app.nav.policies', 'Policies'), id: 'policies', icon: 'shield' },
 ];
 
 interface AppHeaderProps {
@@ -57,7 +60,7 @@ export const AppHeader = ({ basePath }: AppHeaderProps) => {
           {NAV_ITEMS.map((item) => (
             <Tab
               key={item.id}
-              label={item.label}
+              label={item.label()}
               icon={item.icon}
               active={activeTabId === item.id}
               onChangeTab={() => onNavigate(item.id)}
@@ -65,6 +68,10 @@ export const AppHeader = ({ basePath }: AppHeaderProps) => {
             />
           ))}
         </TabsBar>
+      </div>
+
+      <div className={styles.languageSection}>
+        <LanguagePicker />
       </div>
     </header>
   );
@@ -105,6 +112,10 @@ const getStyles = (theme: GrafanaTheme2) => ({
     flex-grow: 1;
     min-width: 0;
     justify-content: flex-end;
+  `,
+  languageSection: css`
+    flex-shrink: 0;
+    margin-left: ${theme.spacing(2)};
   `,
   tabsBar: css`
     margin-bottom: 0 !important;

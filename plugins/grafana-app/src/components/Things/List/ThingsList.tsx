@@ -7,6 +7,7 @@ import {
 } from '@grafana/ui';
 import { getAppEvents } from '@grafana/runtime';
 import { useNavigate } from 'react-router';
+import { t } from '@grafana/i18n';
 
 import { IDittoThing } from 'utils/interfaces/dittoThing';
 import { PLUGIN_BASE_URL } from 'utils/data/consts';
@@ -51,7 +52,9 @@ export function ThingsList({
   const [compactMode, setCompactMode] = useState<boolean>(iniCompactMode);
   const [userRole, setUserRole] = useState<string>(Roles.VIEWER);
 
-  const title = isType ? "type" : "twin";
+  const newLabel = isType
+    ? t('things.list.new-type', 'New Twin Type')
+    : t('things.list.new-twin', 'New Twin');
   const userIsEditor = isEditor(userRole);
   const PAGE_SIZE = 12;
 
@@ -78,7 +81,7 @@ export function ThingsList({
 
     } catch (error) {
       console.error(error);
-      appEvents.publish({ type: AppEvents.alertError.name, payload: ['Error fetching items'] });
+      appEvents.publish({ type: AppEvents.alertError.name, payload: [t('things.list.fetch-failed', 'Error fetching items')] });
     } finally {
       setIsLoading(false);
     }
@@ -126,11 +129,25 @@ export function ThingsList({
     const deleteFunc = withChildren && funcDeleteChildren ? funcDeleteChildren : funcDelete;
     try {
       await deleteFunc(id);
-      appEvents.publish({ type: AppEvents.alertSuccess.name, payload: [`The ${title} has been deleted correctly.`] });
-      setThings(prev => prev.filter(t => t.thingId !== id));
+      appEvents.publish({
+        type: AppEvents.alertSuccess.name,
+        payload: [
+          isType
+            ? t('things.delete.type-done', 'The Twin Type has been deleted.')
+            : t('things.delete.twin-done', 'The Twin has been deleted.'),
+        ],
+      });
+      setThings(prev => prev.filter(thing => thing.thingId !== id));
     } catch (error) {
       console.error(error);
-      appEvents.publish({ type: AppEvents.alertError.name, payload: [`The ${title} could not be deleted.`] });
+      appEvents.publish({
+        type: AppEvents.alertError.name,
+        payload: [
+          isType
+            ? t('things.delete.type-failed', 'The Twin Type could not be deleted.')
+            : t('things.delete.twin-failed', 'The Twin could not be deleted.'),
+        ],
+      });
     } finally {
       setIsDeleting(false);
     }
@@ -146,6 +163,14 @@ export function ThingsList({
 
   // --- RENDERIZADO AUXILIAR ---
 
+  const wizardPath = parentId ? `${resourceRoot}/${parentId}/wizard` : `${resourceRoot}/wizard`;
+  const renderWizardButton = () =>
+    !isType && userIsEditor ? (
+      <LinkButton icon="layer-group" variant="primary" href={wizardPath} data-testid="twins-new-from-type">
+        {t('twins.wizard.list-button', 'New Twin from Twin Type')}
+      </LinkButton>
+    ) : null;
+
   const renderPagination = () => {
     // Solo mostrar paginación si hay items o si estamos navegando (no en carga inicial vacía)
     if (things.length === 0 && currentPageIndex === 0) { return null };
@@ -160,11 +185,11 @@ export function ThingsList({
           onClick={goPrev}
           disabled={currentPageIndex === 0 || isLoading}
         >
-          Previous
+          {t('common.previous', 'Previous')}
         </Button>
 
         <span className={styles.pageInfo}>
-          Page {currentPageIndex + 1}
+          {t('things.list.page', 'Page {{page}}', { page: currentPageIndex + 1, interpolation: { escapeValue: false } })}
         </span>
 
         <Button
@@ -174,7 +199,7 @@ export function ThingsList({
           onClick={goNext}
           disabled={!hasNextPage || isLoading}
         >
-          Next <Icon name="arrow-right" style={{ marginLeft: 8 }} />
+          {t('common.next', 'Next')} <Icon name="arrow-right" style={{ marginLeft: 8 }} />
         </Button>
       </div>
     );
@@ -187,15 +212,31 @@ export function ThingsList({
     return <div className={styles.loadingContainer}><Spinner size={20} /></div>;
   }
 
+  const getEmptyText = () => {
+    if (parentId) {
+      return isType
+        ? t('things.list.no-type-children', 'There are no children configured for this Twin Type yet.')
+        : t('things.list.no-twin-children', 'There are no children configured for this Twin yet.');
+    }
+    return isType ? t('things.list.no-types', 'There are no Twin Types') : t('things.list.no-twins', 'There are no Twins');
+  };
+
   // Empty State
   if (!isLoading && things.length === 0 && !searchQuery && currentPageIndex === 0) {
     return (
       <div className={styles.centerContent}>
-        <h3>No {title}s found</h3>
-        <p>{parentId ? `There are no children configured for this ${title} yet.` : `There are no ${title}s`}</p>
-        <LinkButton icon="plus" hidden={!userIsEditor} variant="primary" onClick={handleCreate}>
-          New {title}
-        </LinkButton>
+        <h3>
+          {isType
+            ? t('things.list.no-types-found', 'No Twin Types found')
+            : t('things.list.no-twins-found', 'No Twins found')}
+        </h3>
+        <p>{getEmptyText()}</p>
+        <div className="d-flex justify-content-center flex-wrap" style={{ gap: 8 }}>
+          {renderWizardButton()}
+          <LinkButton icon="plus" hidden={!userIsEditor} variant={isType ? 'primary' : 'secondary'} onClick={handleCreate}>
+            {newLabel}
+          </LinkButton>
+        </div>
       </div>
     );
   }
@@ -219,10 +260,10 @@ export function ThingsList({
                   name="arrow-right"
                   style={{ cursor: 'pointer', opacity: inputValue ? 1 : 0.5 }}
                   onClick={triggerSearch}
-                  title="Press Enter to search"
+                  title={t('things.list.search-hint', 'Press Enter to search')}
                 />
               }
-              placeholder="Search ID or Name..."
+              placeholder={t('things.list.search-placeholder', 'Search ID or name...')}
             />
           </div>
 
@@ -231,7 +272,7 @@ export function ThingsList({
             <InlineSwitch
               value={compactMode}
               onChange={() => setCompactMode(!compactMode)}
-              label="Compact"
+              label={t('things.list.compact', 'Compact')}
               showLabel={true}
               className={styles.switchSpacing}
             />
@@ -239,9 +280,10 @@ export function ThingsList({
         </div>
 
         {/* DERECHA: Botón Nuevo */}
-        <div className="col-12 col-md-3 mb-2 d-flex justify-content-end">
-          <LinkButton icon="plus" hidden={!userIsEditor} variant="primary" onClick={handleCreate}>
-            New {title}
+        <div className="col-12 col-md-3 mb-2 d-flex justify-content-end flex-wrap" style={{ gap: 8 }}>
+          {renderWizardButton()}
+          <LinkButton icon="plus" hidden={!userIsEditor} variant={isType ? 'primary' : 'secondary'} onClick={handleCreate}>
+            {newLabel}
           </LinkButton>
         </div>
       </div>
@@ -268,7 +310,7 @@ export function ThingsList({
             ))
           ) : (
             <div className={styles.loadingContainer}>
-              <h5>No items found matching &quot;{searchQuery}&quot;</h5>
+              <h5>{t('things.list.no-results', 'No items found matching "{{query}}"', { query: searchQuery, interpolation: { escapeValue: false } })}</h5>
             </div>
           )}
         </div>
@@ -277,12 +319,21 @@ export function ThingsList({
       {/* MODAL BORRADO */}
       {!!deleteModalId && (
         <ConfirmModal
-          isOpen={true} title={`Delete ${title}`}
-          body={`Are you sure you want to remove the ${title} with id ${deleteModalId}?`}
-          description={!isType && funcDeleteChildren ? "Choose removal type." : undefined}
-          confirmText={!isType && funcDeleteChildren ? "With children" : "Delete"}
-          alternativeText={!isType && funcDeleteChildren ? "Without children" : undefined}
-          dismissText="Cancel"
+          isOpen={true}
+          title={
+            isType
+              ? t('things.delete.type-title', 'Delete Twin Type')
+              : t('things.delete.twin-title', 'Delete Twin')
+          }
+          body={
+            isType
+              ? t('things.delete.type-body', 'Are you sure you want to remove the Twin Type with ID {{id}}?', { id: deleteModalId, interpolation: { escapeValue: false } })
+              : t('things.delete.twin-body', 'Are you sure you want to remove the Twin with ID {{id}}?', { id: deleteModalId, interpolation: { escapeValue: false } })
+          }
+          description={!isType && funcDeleteChildren ? t('things.delete.choose-type', 'Choose removal type.') : undefined}
+          confirmText={!isType && funcDeleteChildren ? t('common.with-children', 'With children') : t('common.delete', 'Delete')}
+          alternativeText={!isType && funcDeleteChildren ? t('common.without-children', 'Without children') : undefined}
+          dismissText={t('common.cancel', 'Cancel')}
           onConfirm={() => handleDelete(deleteModalId, true)}
           onAlternative={!isType && funcDeleteChildren ? () => handleDelete(deleteModalId, false) : undefined}
           onDismiss={() => setDeleteModalId(undefined)}

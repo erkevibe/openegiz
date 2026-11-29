@@ -5,7 +5,6 @@ Fails if:
   1. Lab hostnames, course paths, private IPv4 addresses, or the retired
      repository slug appear in tracked text.
   2. Unauthorized `opentwins` identifiers appear outside:
-     - the fixed Grafana plugin ID (`ertis-opentwins-app`)
      - upstream OpenTwins attribution links (`https://github.com/ertis-research/opentwins`)
      - legal / license / migration / ADR files (`NOTICE`, `LICENSE`, `LICENSES/*`,
        `charts/openegiz/LICENSE`, `CONTRIBUTING.md`, `MIGRATION.md`, `docs/adr/*`)
@@ -37,9 +36,10 @@ BANNED_DEPLOYMENT_PATTERNS = [
 
 OPENTWINS_RE = re.compile(r"opentwins", re.IGNORECASE)
 
-# Exact tokens allowed on any line: the fixed Grafana plugin ID and upstream links.
+# Exact tokens allowed on any line: upstream attribution links. The legacy
+# Grafana plugin ID (renamed to `openegiz-app` in v2.1, ADR-0006) may only
+# appear in the exempt migration/ADR/packaging files below.
 ALLOWED_INLINE_PATTERNS = [
-    re.compile(r"ertis-opentwins-app", re.IGNORECASE),
     re.compile(r"\[OpenTwins\]\(https://github\.com/ertis-research/opentwins\)", re.IGNORECASE),
     re.compile(r"https://github\.com/ertis-research/opentwins", re.IGNORECASE),
     re.compile(r"https://github\.com/ertis-research/grafana-app-opentwins", re.IGNORECASE),
@@ -52,6 +52,7 @@ ALLOWED_OPENTWINS_EXACT = {
     "LICENSE",
     "charts/openegiz/LICENSE",
     "CONTRIBUTING.md",
+    "CHANGELOG.md",
     "MIGRATION.md",
     "docs/notes-rebrand-plugins.md",
     "docs/arm64-audit.md",

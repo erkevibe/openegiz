@@ -1,0 +1,503 @@
+{
+  "app": {
+    "language": {
+      "auto": "Auto (Grafana language)",
+      "label": "Interface language"
+    },
+    "nav": {
+      "connections": "Connections",
+      "policies": "Policies",
+      "twins": "Twins",
+      "types": "Twin Types"
+    },
+    "not-found": "Page not found"
+  },
+  "common": {
+    "add": "Add",
+    "attributes": "Attributes",
+    "back": "Back",
+    "back-to-list": "Back to list",
+    "cancel": "Cancel",
+    "close": "Close",
+    "closed": "Closed",
+    "copy": "Copy",
+    "create": "Create",
+    "creating": "Creating...",
+    "delete": "Delete",
+    "description": "Description",
+    "disabled": "Disabled",
+    "edit": "Edit",
+    "enabled": "Enabled",
+    "error": "Error",
+    "false": "False",
+    "features": "Features",
+    "info": "Info",
+    "name": "Name",
+    "namespace": "Namespace",
+    "new": "New",
+    "next": "Next",
+    "open": "Open",
+    "password": "Password",
+    "policy-id": "Policy ID",
+    "previous": "Previous",
+    "saving": "Saving...",
+    "search": "Search",
+    "status": "Status",
+    "true": "True",
+    "updating": "Updating...",
+    "username": "Username",
+    "warning": "Warning",
+    "with-children": "With children",
+    "without-children": "Without children"
+  },
+  "config": {
+    "auth": {
+      "description": "Securely manage Eclipse Ditto credentials. Passwords are encrypted and stored securely within Grafana.",
+      "devops": "DevOps access",
+      "devops-password": "DevOps Password",
+      "devops-username": "DevOps Username",
+      "reenter": "Username changed. Please re-enter the password.",
+      "standard": "Standard access",
+      "title": "Authentication",
+      "token-help": "If changed, the Basic Auth token will be regenerated."
+    },
+    "connectivity": {
+      "description": "Configure the endpoints for your Eclipse Ditto instance. These URLs will be used for all API requests.",
+      "ditto-url": "Eclipse Ditto URL",
+      "ditto-url-help": "The base API URL for your Ditto instance.",
+      "extended-url": "Extended API URL",
+      "extended-url-help": "Endpoint for the OpenEgiz Extended API.",
+      "title": "Connectivity"
+    },
+    "save": {
+      "button": "Save configuration",
+      "incomplete": "Please fill in all required fields.",
+      "reenter": "Username modified: You must re-enter the password to generate a new token.",
+      "valid": "Configuration looks good."
+    },
+    "status": {
+      "active": "The OpenEgiz plugin is active and ready to use.",
+      "disable": "Disable plugin",
+      "disabled": "Plugin disabled",
+      "enable": "Enable plugin",
+      "enable-help": "Enable this plugin to start interacting with your Eclipse Ditto instance.",
+      "enabled": "Plugin enabled"
+    },
+    "telemetry": {
+      "auth": "Broker authentication",
+      "auth-label": "Require username and password",
+      "datasource": "Telemetry datasource UID",
+      "datasource-description": "PostgreSQL (TimescaleDB) datasource used for Telemetry sparklines.",
+      "description": "Configure device connection snippets and the datasource for Telemetry sparklines.",
+      "invalid-port": "Enter a port from 1 to 65535.",
+      "public-host": "MQTT public host",
+      "public-host-description": "Defaults to this Grafana host.",
+      "public-port": "MQTT public port",
+      "public-port-description": "1883 plain, 8883 with TLS. Leave empty for the default.",
+      "title": "Telemetry & devices",
+      "tls": "Use TLS (MQTTS)",
+      "tls-label": "Use a CA file to verify the broker",
+      "username": "MQTT username"
+    }
+  },
+  "connections": {
+    "actions": {
+      "closing": "Closing...",
+      "delete-body": "Are you sure you want to delete this connection? This action cannot be undone.",
+      "delete-title": "Delete connection",
+      "opening": "Opening..."
+    },
+    "form": {
+      "add-mapping": "Add JavaScript mapping",
+      "add-source": "Add source",
+      "add-target": "Add target",
+      "address": "Address",
+      "address-help": "Topic to publish events and messages to",
+      "addresses": "Addresses",
+      "addresses-help": "Topics to subscribe to. If more than one, separate them with commas.",
+      "auth": "Authentication",
+      "auth-help": "Enable username and password authentication",
+      "create-button": "Create connection",
+      "create-failed": "Connection has not been created.",
+      "create-title": "Create new connection",
+      "created": "Connection created",
+      "definition": "Connection definition",
+      "edit-title": "Edit connection: {{id}}",
+      "general": "General information",
+      "host": "Host URI",
+      "host-help": "Host address and port of the broker",
+      "identifier": "Identifier",
+      "identifier-help": "A unique identifier for the connection",
+      "invalid-id": "Blank spaces and uppercase letters are not allowed",
+      "load-error-title": "Error loading connection",
+      "load-failed": "Failed to load connection data: {{message}}",
+      "mapper-help": "Mapper that will process the messages. Default is Ditto protocol.",
+      "mapper": {
+        "code": "JavaScript code",
+        "code-help": "JavaScript function that will process messages received by the connection to update at least one Twin.",
+        "example": "The code shown is an example for a mapper that updates the “humidity” feature for Twins of the namespace \"test\". For example, a message {{message}} would update the “humidity” feature of the Twin test:twin to 2.",
+        "id-help": "A unique identifier for the payload mapping",
+        "remember": "If you have defined a custom payload mapping, please ensure you select its ID below.",
+        "requirements": "The mapping function must always have the name mapToDittoProtocolMsg and the specified parameters. In addition, it must return an object or a list of objects built with Ditto.buildDittoProtocolMsg. It uses the Rhino JavaScript engine, double quotes are not allowed and semicolons are mandatory."
+      },
+      "message-mapping": "Message mapping",
+      "others": "Other configurations",
+      "others-help": "Add any other Eclipse Ditto settings you need in this section. This will be mixed in with the rest of the data.",
+      "protocol-others": "Others",
+      "qos-help": "Messages are consumed more or less strictly depending on the configured qos (Quality of Service) value of the source",
+      "sources": "Sources",
+      "ssl-help": "SSL required or not",
+      "ssl": {
+        "ca-help": "A string of trusted certificates as PEM-encoded DER. Concatenate multiple certificates as strings to trust all of them. Omit to trust popular certificate authorities.",
+        "cert": "Client certificate",
+        "cert-help": "The client certificate as PEM-encoded DER",
+        "key": "Client key",
+        "key-help": "The client private key for Ditto as PEM-encoded PKCS8 specified by RFC-7468; the PEM preamble must be -----BEGIN PRIVATE KEY-----"
+      },
+      "status-help": "Initial connection status",
+      "targets": "Targets",
+      "topics": "Topics",
+      "topics-help": "List of strings, each list entry representing a subscription of Ditto protocol topics",
+      "update-button": "Update connection",
+      "update-failed": "Connection has not been updated.",
+      "updated": "Connection updated"
+    },
+    "list": {
+      "close-failed": "Error closing connection {{id}}: {{message}}",
+      "closed": "Connection {{id}} closed",
+      "debug": {
+        "empty": "Select a connection to view debug info",
+        "enabling-logs": "Logs not enabled. Attempting to enable automatically...",
+        "load": "Load",
+        "logs": "Logs",
+        "logs-enabled": "Logs enabled for 24h. Fetching logs again...",
+        "logs-failed": "Error getting the logs of connection {{id}}: {{message}}",
+        "metrics": "Metrics",
+        "metrics-failed": "Error getting the metrics of connection {{id}}: {{message}}",
+        "reset": "Reset",
+        "retrieval-failed": "Error in log retrieval process: {{message}}",
+        "status-failed": "Error getting the status of connection {{id}}: {{message}}",
+        "title": "Debug information"
+      },
+      "definition": "Definition",
+      "definition-placeholder": "Select a connection to view its definition",
+      "delete-failed": "Connection has not been deleted.",
+      "deleted": "Connection deleted successfully",
+      "fetch-failed": "Error fetching connections",
+      "no-permission": "You do not have sufficient permissions to access this content",
+      "open-failed": "Error opening connection {{id}}: {{message}}",
+      "opened": "Connection {{id}} opened",
+      "select": "Select connection..."
+    },
+    "mapping": {
+      "alias-engine": "Mapper {{alias}} · {{engine}}",
+      "canonical": "OpenEgiz plain-JSON mapping",
+      "consumed": "Consumed",
+      "custom": "Custom mapping script: in-browser test is not available",
+      "dropped": "Dropped",
+      "errors": {
+        "empty-features": "The payload has no feature values after removing nulls and empty containers.",
+        "invalid-json": "The payload is invalid JSON.",
+        "missing-input": "Enter an MQTT topic and a JSON payload.",
+        "not-object": "The payload must be a JSON object.",
+        "topic-format": "Use the topic format devices/<ns>/<name>/telemetry.",
+        "topic-parts": "The topic requires a namespace and a name."
+      },
+      "mapped": "Mapped",
+      "metrics-window": "Inbound messages in the last 24 hours",
+      "sources": "Source addresses: {{addresses}}",
+      "status": "Connection status: {{status}}",
+      "test": {
+        "dropped": "Ditto would drop this payload. {{reason}}",
+        "note": "The test previews the feature merge without sending any messages.",
+        "payload": "JSON payload",
+        "run": "Test a payload",
+        "target": "Target Twin {{id}}",
+        "topic": "MQTT topic"
+      },
+      "title": "Payload mapping"
+    },
+    "page": {
+      "id-required": "Connection ID is required for editing."
+    }
+  },
+  "policies": {
+    "list": {
+      "access-denied": "Access denied",
+      "access-denied-help": "You need editor privileges to manage policies.",
+      "content-placeholder": "Select a policy to view its content",
+      "delete-body": "Are you sure you want to delete \"{{id}}\"? This action cannot be undone.",
+      "delete-title": "Delete policy",
+      "disclaimer": "Make sure the default user (set in the plugin configuration) is included in the \"entries\" list. Otherwise, you will not be able to query this policy or its Twins.",
+      "disclaimer-title": "Important configuration",
+      "edit-tooltip": "Copy JSON to create/update panel",
+      "editor-title": "Create or update policy",
+      "save": "Save policy",
+      "select": "Select policy..."
+    },
+    "resources": {
+      "creator": "The creator",
+      "message": "Will be applied to all messages sent to or from Twins referencing this policy",
+      "policy": "Will be applied to the policy itself",
+      "thing": "Will be applied to all Twins referencing this policy"
+    },
+    "toast": {
+      "copied": "Policy content copied to editor",
+      "delete-failed": "Error deleting policy",
+      "deleted": "Policy deleted successfully",
+      "fetch-failed": "Error fetching policies list",
+      "invalid-json": "Invalid JSON format. Please check your syntax.",
+      "save-failed": "Error saving policy: {{message}}",
+      "saved": "Policy saved successfully"
+    }
+  },
+  "things": {
+    "attributes": {
+      "empty": "No attributes added.",
+      "key-placeholder": "Key (e.g. location)",
+      "value-placeholder": "Value (e.g. Warehouse 1)"
+    },
+    "card": {
+      "children": "x{{total}} children"
+    },
+    "common": {
+      "example": "e.g. {{value}}"
+    },
+    "delete": {
+      "children-help": "Choose if you want to remove the Twin alone, unlinking its children, or remove the Twin and all its children.",
+      "choose-type": "Choose removal type.",
+      "failed-help": "Refresh the page or check for errors.",
+      "twin-body": "Are you sure you want to remove the Twin with ID {{id}}?",
+      "twin-done": "The Twin has been deleted.",
+      "twin-failed": "The Twin could not be deleted.",
+      "twin-title": "Delete Twin",
+      "type-body": "Are you sure you want to remove the Twin Type with ID {{id}}?",
+      "type-done": "The Twin Type has been deleted.",
+      "type-failed": "The Twin Type could not be deleted.",
+      "type-title": "Delete Twin Type"
+    },
+    "features": {
+      "empty": "No features added.",
+      "name-placeholder": "Feature name (e.g. spotlight)"
+    },
+    "form": {
+      "attributes-help": "Attributes describe static characteristics of a Twin and help identify it. Their values change rarely.",
+      "base-type": "Base Twin Type",
+      "children-number": "Number of children",
+      "children-number-help": "Instances to create based on this Twin Type.",
+      "create-twin-title": "Create new Twin",
+      "create-type-title": "Create new Twin Type",
+      "customize": "Customize properties",
+      "customize-help": "Override properties from the selected Twin Type",
+      "edit-twin-title": "Edit Twin: {{id}}",
+      "edit-type-title": "Edit Twin Type: {{id}}",
+      "features-help": "Features represent dynamic aspects of a Twin, grouping data and functionality that change or operate over time.",
+      "from-scratch": "From scratch",
+      "from-type": "From a Twin Type",
+      "general": "General details",
+      "general-help": "General details include essential information used to identify and describe the Twin.",
+      "hide-json": "Hide JSON preview",
+      "id-help": "Unique identifier (without namespace).",
+      "identification": "Identification",
+      "image-url": "Image URL",
+      "namespace-help-twin": "Context for the Twin.",
+      "namespace-help-type": "Context for the Twin Type.",
+      "parent": "Parent: {{id}}",
+      "save-changes": "Save changes",
+      "show-json": "Show JSON preview",
+      "strategy": "Creation method"
+    },
+    "info": {
+      "dynamic-data": "Dynamic data",
+      "filter": "Filter features...",
+      "go-to-twin": "Go to Twin: {{id}}",
+      "no-data": "No data",
+      "no-features": "No dynamic features available.",
+      "no-match": "No features match your search.",
+      "parents": "Inheritance (parents)",
+      "static-data": "Static data"
+    },
+    "list": {
+      "compact": "Compact",
+      "fetch-failed": "Error fetching items",
+      "new-twin": "New Twin",
+      "new-type": "New Twin Type",
+      "no-results": "No items found matching \"{{query}}\"",
+      "no-twin-children": "There are no children configured for this Twin yet.",
+      "no-twins": "There are no Twins",
+      "no-twins-found": "No Twins found",
+      "no-type-children": "There are no children configured for this Twin Type yet.",
+      "no-types": "There are no Twin Types",
+      "no-types-found": "No Twin Types found",
+      "page": "Page {{page}}",
+      "search-hint": "Press Enter to search",
+      "search-placeholder": "Search ID or name..."
+    },
+    "sections": {
+      "children": "Children",
+      "hierarchy": "Hierarchy",
+      "information": "Information"
+    },
+    "toast": {
+      "check-console": "Check console for details.",
+      "id-required": "Namespace and ID are required.",
+      "request-failed": "Request failed",
+      "success-title": "Success",
+      "twin-saved": "Twin saved successfully.",
+      "type-saved": "Twin Type saved successfully.",
+      "validation-title": "Validation error"
+    }
+  },
+  "twins": {
+    "connect": {
+      "ca-file": "Save the broker CA certificate as ca.crt in your working directory.",
+      "copy": "Copy snippet",
+      "invalid-id": "This Twin ID cannot be used in an MQTT topic.",
+      "live-update": "The Twin updates live once Telemetry arrives.",
+      "password-env": "Set the MQTT_PASSWORD environment variable before running the snippet.",
+      "payload": "The JSON payload supplies the feature properties to update.",
+      "sample-field": "This Twin has no features, so the payload uses a sample temperature field.",
+      "tabs": {
+        "cli": "CLI",
+        "mqtt": "MQTT",
+        "python": "Python SDK"
+      },
+      "title": "Connect a device",
+      "topic": "Publish to {{topic}} to send Telemetry to this Twin."
+    },
+    "copy": {
+      "done": "The Twin has been duplicated successfully. You can access it from the Twins tab.",
+      "duplicate": "Duplicate",
+      "duplicating": "Duplicating...",
+      "failed": "The Twin could not be duplicated. Check the fields entered and the API connection.",
+      "help": "Enter the ID and namespace you want the duplicate Twin to have. Note that all its children will also be copied.",
+      "id-required": "ID is required",
+      "namespace-required": "Namespace is required",
+      "title": "Duplicate Twin"
+    },
+    "form": {
+      "load-error-title": "Error loading Twin",
+      "load-failed": "Failed to load Twin \"{{id}}\".",
+      "not-loaded": "Twin \"{{id}}\" could not be loaded."
+    },
+    "history": {
+      "empty": "No history yet",
+      "error": "History unavailable",
+      "loading": "Loading history…",
+      "range": "Last hour: min {{min}}, max {{max}}, last {{last}}"
+    },
+    "live": {
+      "status-connecting": "Connecting…",
+      "status-live": "Live",
+      "status-offline": "Offline",
+      "status-polling": "Polling"
+    },
+    "page": {
+      "id-missing-copy": "A Twin ID is required to duplicate a Twin.",
+      "id-missing-view": "A Twin ID is required to view a Twin."
+    },
+    "wizard": {
+      "content": {
+        "features-help": "Initial values are optional. A property left empty stays empty until Telemetry arrives.",
+        "invalid": "The value does not match the expected type.",
+        "kind-any": "Any value (JSON or text)",
+        "kind-array": "JSON array",
+        "kind-boolean": "True or false",
+        "kind-number": "Number",
+        "kind-object": "JSON object",
+        "kind-text": "Text",
+        "no-attributes": "This Twin Type has no additional attributes.",
+        "no-features": "This Twin Type has no features.",
+        "no-properties": "No properties.",
+        "not-set": "Not set"
+      },
+      "created": "Twin created",
+      "created-incomplete": "Twin created, but some child Twins may be missing",
+      "error": {
+        "exists": "A Twin with the ID {{id}} already exists"
+      },
+      "identity": {
+        "display-name": "Display name",
+        "display-name-help": "Left empty, the name above is used.",
+        "name-invalid": "The name cannot contain spaces, control characters or / ? # %.",
+        "name-required": "A name is required.",
+        "name-too-long": "Use at most {{max}} characters.",
+        "namespace-invalid": "Use dot-separated parts that start with a letter and contain only letters, digits and underscores.",
+        "namespace-required": "A namespace is required.",
+        "parent": "Parent Twin (optional)",
+        "parent-placeholder": "Search Twins by ID",
+        "policies-failed": "Could not load the list of Policies.",
+        "policy": "Policy",
+        "policy-help": "Defaults to the Policy of the Twin Type.",
+        "twin-id": "Twin ID: {{id}}",
+        "twins-failed": "Could not load the list of Twins."
+      },
+      "list-button": "New Twin from Twin Type",
+      "open-created": "Open the created Twin",
+      "retry": "Retry remaining steps",
+      "review": {
+        "children": "Child Twins are created too, from these Twin Types: {{list}}",
+        "create-failed": "Could not create the Twin",
+        "failed-step": "Failed step: {{step}}",
+        "intro": "These operations run in this order when you press Create.",
+        "op-feature-values": "Set the initial feature values",
+        "op-instantiate": "Create Twin {{twinId}} from Twin Type {{typeId}}",
+        "op-link-parent": "Link the Twin to parent Twin {{parentId}}",
+        "partial-failure": "The Twin was created, but a later step failed",
+        "status-done": "Done",
+        "status-failed": "Failed"
+      },
+      "step-of": "Step {{step}} of {{total}}",
+      "steps": {
+        "content": "Attributes and features",
+        "identity": "Identity",
+        "label": "Wizard steps",
+        "review": "Review",
+        "type": "Twin Type"
+      },
+      "title": "New Twin from Twin Type",
+      "type": {
+        "child-types": "Child Twin Types: {{list}}",
+        "feature-count": "Features: {{total}}",
+        "load-failed": "Could not load Twin Types",
+        "loading": "Loading Twin Types…",
+        "no-match": "No Twin Type matches your search.",
+        "none": "There are no Twin Types yet. Create a Twin Type first.",
+        "search-label": "Search Twin Types",
+        "search-placeholder": "Search by name, ID or description"
+      }
+    }
+  },
+  "types": {
+    "form": {
+      "load-error-title": "Error loading Twin Type",
+      "load-failed": "Failed to load Twin Type \"{{id}}\".",
+      "not-loaded": "Twin Type \"{{id}}\" could not be loaded."
+    },
+    "hierarchy": {
+      "add-child": "Add child",
+      "add-parent": "Add parent",
+      "child": "Child",
+      "details": "Go to details",
+      "empty": "There are no items",
+      "fetch-failed": "Error getting Twin Types",
+      "number": "Number",
+      "parent": "Parent",
+      "parents": "Parents",
+      "parents-failed": "Error getting the parents: {{message}}",
+      "unlink": "Unlink",
+      "unlink-failed": "{{id}} could not be unlinked",
+      "unlinked": "{{id}} has been unlinked",
+      "update": "Update",
+      "update-failed": "{{id}} could not be updated. Check the data you have entered.",
+      "updated": "{{id}} has been updated"
+    },
+    "info": {
+      "create-twin": "Create Twin"
+    },
+    "page": {
+      "id-missing-edit": "A Twin Type ID is required for editing.",
+      "id-missing-view": "A Twin Type ID is required to view a Twin Type."
+    }
+  }
+}

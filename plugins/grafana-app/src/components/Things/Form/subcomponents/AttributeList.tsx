@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { IAttribute } from 'utils/interfaces/dittoThing';
 import { Button, Input, IconButton, useStyles2 } from '@grafana/ui';
+import { t } from '@grafana/i18n';
 import { GrafanaTheme2 } from '@grafana/data';
 import { css } from '@emotion/css';
 
@@ -39,25 +40,25 @@ export const AttributeList = ({ attributes, setAttributes, disabled }: Props) =>
                 <div className={styles.inputRow}>
                     <div className={styles.fieldGrow}>
                         <Input 
-                            placeholder="Key (e.g. location)" 
+                            placeholder={t('things.attributes.key-placeholder', 'Key (e.g. location)')} 
                             value={newItem.key} 
                             onChange={e => setNewItem({...newItem, key: e.currentTarget.value})}
                         />
                     </div>
                     <div className={styles.fieldGrow}>
                         <Input 
-                            placeholder="Value (e.g. Warehouse 1)" 
+                            placeholder={t('things.attributes.value-placeholder', 'Value (e.g. Warehouse 1)')} 
                             value={String(newItem.value)} 
                             onChange={e => setNewItem({...newItem, value: e.currentTarget.value})}
                         />
                     </div>
-                    <Button variant="secondary" onClick={handleAdd} icon="plus">Add</Button>
+                    <Button variant="secondary" onClick={handleAdd} icon="plus">{t('common.add', 'Add')}</Button>
                 </div>
             )}
 
             {/* List */}
             <div className={styles.list}>
-                {attributes.length === 0 && <div className={styles.empty}>No attributes added.</div>}
+                {attributes.length === 0 && <div className={styles.empty}>{t('things.attributes.empty', 'No attributes added.')}</div>}
                 {attributes.map((attr, idx) => (
                     <div key={`${attr.key}-${idx}`} className={styles.listItem}>
                         <span className={styles.keyText}>{attr.key}:</span>

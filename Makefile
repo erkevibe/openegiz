@@ -186,11 +186,14 @@ lint:
 	git ls-files -z '*.py' | xargs -0 python3 -c 'import ast, sys; [ast.parse(open(f, encoding="utf-8").read(), f) for f in sys.argv[1:]]'
 	@# Repository hygiene: no banned lab/course identifiers or stray legacy naming.
 	@python3 scripts/repo-hygiene.py
-	@# Grafana app plugin (plugins/grafana-app/): TypeScript type-check, lint,
-	@# production webpack build, and Plugin Bundle integrity verification.
-	command -v node >/dev/null || { echo "ERROR: lint: node is required to check plugins/grafana-app"; exit 1; }
+	@# First-party Grafana plugins: TypeScript type-check, lint,
+	@# EN/RU/KK catalog completeness, unit tests, production webpack build, and
+	@# Plugin Bundle integrity verification.
+	command -v node >/dev/null || { echo "ERROR: lint: node is required to check Grafana plugins"; exit 1; }
 	@[ -x plugins/grafana-app/node_modules/.bin/tsc ] || (cd plugins/grafana-app && npm ci --no-audit --no-fund)
-	cd plugins/grafana-app && npm run typecheck && npm run lint && npm run build
+	cd plugins/grafana-app && npm run typecheck && npm run lint && npm run i18n:check && npm run test:ci && npm run build
+	@[ -x plugins/gltf-panel/node_modules/.bin/tsc ] || (cd plugins/gltf-panel && npm ci --no-audit --no-fund)
+	cd plugins/gltf-panel && npm run typecheck && npm run lint && npm run i18n:check && npm run test:ci && npm run build
 	python3 packaging/grafana-plugins/verify_bundle.py
 	@bash scripts/compose-env.sh
 	docker compose -f deploy/compose/docker-compose.yml config -q

@@ -1,0 +1,15 @@
+{
+  "$schema": "https://raw.githubusercontent.com/grafana/grafana/main/docs/sources/developers/plugins/plugin.schema.json",
+  "type": "panel",
+  "name": "OpenEgiz 3D Scene (glTF)",
+  "id": "openegiz-gltf-panel",
+  "info": {
+    "description": "Bind glTF 3D Scenes to Twin Telemetry",
+    "author": { "name": "OpenEgiz" },
+    "logos": { "small": "img/logo.svg", "large": "img/logo.svg" },
+    "version": "%VERSION%",
+    "updated": "%TODAY%"
+  },
+  "languages": ["en-US", "ru-RU", "kk-KZ"],
+  "dependencies": { "grafanaDependency": ">=12.0.0", "plugins": [] }
+}

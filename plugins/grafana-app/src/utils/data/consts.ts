@@ -1,17 +1,22 @@
-export const PLUGIN_ID = 'ertis-opentwins-app';
+import { t } from '@grafana/i18n';
+
+export const PLUGIN_ID = 'openegiz-app';
 export const PLUGIN_BASE_URL = `/a/${PLUGIN_ID}`;
 export const APP_TITLE = 'OpenEgiz';
 export const APP_SUBTITLE = 'Industrial Digital Twin Platform';
 
 export const DEFAULT_IMAGE_TWIN = `public/plugins/${PLUGIN_ID}/img/default-twin.svg`;
 
-export const initResources = [
-    {name: "policy:/", read: undefined, write: undefined, erasable: false, description: "Will be applied to the policy itself"},
-    {name: "thing:/", read: undefined, write: undefined, erasable: false, description: "Will be applied to all Things referencing this Policy"},
-    {name: "message:/", read: undefined, write: undefined, erasable: false, description: "Will be applied to all Messages sent to or from Things referencing this Policy"}
-]
+// Labels are functions: t() must run at render time, never at module scope.
+export const getInitResources = () => [
+  { name: 'policy:/', read: undefined, write: undefined, erasable: false, description: t('policies.resources.policy', 'Will be applied to the policy itself') },
+  { name: 'thing:/', read: undefined, write: undefined, erasable: false, description: t('policies.resources.thing', 'Will be applied to all Twins referencing this policy') },
+  { name: 'message:/', read: undefined, write: undefined, erasable: false, description: t('policies.resources.message', 'Will be applied to all messages sent to or from Twins referencing this policy') },
+];
 
-export const initSubjects = [{subjectIssuer: "{{ request", subject: "subjectId }}", type:"The creator"}]
+export const getInitSubjects = () => [
+  { subjectIssuer: '{{ request', subject: 'subjectId }}', type: t('policies.resources.creator', 'The creator') },
+];
 
 export const enumOptions = {
     FROM_TYPE: 1,
@@ -60,10 +65,10 @@ export const getPlaceHolderByType = (type: string) => {
     }
 }
 
-export const options = [
-    {label: 'From scratch', value: enumOptions.FROM_ZERO},
-    {label: 'From existing type', value: enumOptions.FROM_TYPE}
-]
+export const getCreationModeOptions = () => [
+  { label: t('things.form.from-scratch', 'From scratch'), value: enumOptions.FROM_ZERO },
+  { label: t('things.form.from-type', 'From a Twin Type'), value: enumOptions.FROM_TYPE },
+];
 
 export const staticAttributesConst: string[] = [];
 export const basicAttributesConst = ['name', 'description', 'image'];

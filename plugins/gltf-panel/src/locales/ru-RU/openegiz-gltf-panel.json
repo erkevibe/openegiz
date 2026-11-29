@@ -1,0 +1,45 @@
+{
+  "gltf": {
+    "compression-error": "Сжатие DRACO и meshopt не поддерживается. Экспортируйте 3D-сцену без сжатия.",
+    "duplicate-nodes": "Повторяющиеся имена узлов (используется первый узел с каждым именем): {{names}}",
+    "invalid-url": "Укажите HTTP(S)-адрес или путь на этом же сайте к файлу .glb или .gltf.",
+    "load-error": "Не удалось загрузить 3D-сцену. Проверьте файл и убедитесь, что он доступен из браузера.",
+    "loading": "Загрузка 3D-сцены…",
+    "no-value": "Нет значения телеметрии",
+    "progress": "Загрузка 3D-сцены… {{progress}}%",
+    "tooltip-twin": "Двойник: {{thingId}}",
+    "tooltip-value": "Значение: {{value}}",
+    "webgl-error": "Не удалось запустить WebGL для 3D-сцены.",
+    "editor": {
+      "add": "Добавить привязку",
+      "apply-camera": "Применить камеру",
+      "apply-rules": "Применить правила",
+      "auto-fit": "Подогнать автоматически",
+      "binding": "Привязка {{index}}",
+      "bindings-invalid": "Введите JSON-массив корректных привязок.",
+      "bindings-json": "Привязки в JSON",
+      "camera-invalid": "Укажите по три числовые координаты для позиции и цели.",
+      "camera-json": "Позиция и цель (JSON)",
+      "export": "Экспорт JSON",
+      "field": "Поле значения",
+      "import": "Импорт JSON",
+      "node": "Имя узла",
+      "remove": "Удалить",
+      "rules-invalid": "Введите корректный объект правил.",
+      "rules-json": "Правила в JSON (color, visible, rotate, translate)",
+      "twin-id": "ID двойника"
+    },
+    "options": {
+      "background": "Фон",
+      "background-color": "Цвет фона",
+      "background-color-choice": "Цвет",
+      "background-theme": "Тема",
+      "background-transparent": "Прозрачный",
+      "bindings": "Привязки",
+      "camera": "Камера",
+      "scene-url": "URL 3D-сцены",
+      "selection-variable": "Переменная выбора",
+      "selection-variable-help": "Переменная дашборда, в которую записывается ID двойника выбранного узла."
+    }
+  }
+}

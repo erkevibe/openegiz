@@ -6,11 +6,12 @@ import {
     Switch, useStyles2, Icon, TextArea, FieldSet
 } from '@grafana/ui';
 import { css } from '@emotion/css';
+import { t } from '@grafana/i18n';
 
 import { useThingForm } from './useThingForm';
 import { AttributeList } from './subcomponents/AttributeList';
 import { FeatureList } from './subcomponents/FeatureList';
-import { enumOptions, options, PLUGIN_BASE_URL } from 'utils/data/consts';
+import { enumOptions, getCreationModeOptions, PLUGIN_BASE_URL } from 'utils/data/consts';
 
 interface Parameters {
     parentId?: string;
@@ -52,14 +53,21 @@ export const ThingForm = ({ thingToEdit, isType, funcFromType, funcFromZero, par
         allowFromType, disableAdvancedFields, previewJson
     } = useThingForm({ thingToEdit, isType, funcFromType, funcFromZero, resourceRoot });
 
-    const title = isType ? "Type" : "Twin";
-    const headerTitle = thingToEdit 
-        ? `Edit ${title}: ${thingToEdit.thingId}` 
-        : `Create New ${title}`;
+    const thingId = thingToEdit?.thingId;
+    let headerTitle: string;
+    if (thingId) {
+        headerTitle = isType
+            ? t('things.form.edit-type-title', 'Edit Twin Type: {{id}}', { id: thingId, interpolation: { escapeValue: false } })
+            : t('things.form.edit-twin-title', 'Edit Twin: {{id}}', { id: thingId, interpolation: { escapeValue: false } });
+    } else {
+        headerTitle = isType
+            ? t('things.form.create-type-title', 'Create new Twin Type')
+            : t('things.form.create-twin-title', 'Create new Twin');
+    }
 
     const buttonText = isLoading
-        ? (thingToEdit ? 'Updating...' : 'Creating...')
-        : (thingToEdit ? 'Save Changes' : 'Create');
+        ? (thingToEdit ? t('common.updating', 'Updating...') : t('common.creating', 'Creating...'))
+        : (thingToEdit ? t('things.form.save-changes', 'Save changes') : t('common.create', 'Create'));
     const buttonIcon = isLoading ? "spinner" : undefined;
 
     return (
@@ -71,10 +79,10 @@ export const ThingForm = ({ thingToEdit, isType, funcFromType, funcFromZero, par
                     <div>
                         <h2>{headerTitle}</h2>
                         {parentId && 
-                        (<div style={{ opacity: 0.7, fontSize: '0.9em' }}>Parent: {parentId}</div>)}
+                        (<div style={{ opacity: 0.7, fontSize: '0.9em' }}>{t('things.form.parent', 'Parent: {{id}}', { id: parentId, interpolation: { escapeValue: false } })}</div>)}
                     </div>
                     <Button variant="secondary" fill="outline" icon="arrow-left" onClick={goBackToList}>
-                        Back
+                        {t('common.back', 'Back')}
                     </Button>
                 </div>
 
@@ -83,29 +91,33 @@ export const ThingForm = ({ thingToEdit, isType, funcFromType, funcFromZero, par
                     {({ register, errors }) => (
                         <>
                             {/* --- SECTION: IDENTIFICATION --- */}
-                            <FieldSet label="Identification">
+                            <FieldSet label={t('things.form.identification', 'Identification')}>
                                 <div className={styles.flexRow}>
-                                    <Field label="Namespace" required={!thingToEdit} className={styles.flexField}
-                                            description={`Context for the ${title}.`}>
+                                    <Field label={t('common.namespace', 'Namespace')} required={!thingToEdit} className={styles.flexField}
+                                            description={
+                                                isType
+                                                    ? t('things.form.namespace-help-type', 'Context for the Twin Type.')
+                                                    : t('things.form.namespace-help-twin', 'Context for the Twin.')
+                                            }>
                                         <Input 
                                             value={thingIdField.namespace}
                                             onChange={e => setThingIdField({...thingIdField, namespace: e.currentTarget.value})}
                                             disabled={!!thingToEdit}
-                                            placeholder="e.g. org.eclipse.ditto"
+                                            placeholder={t('things.common.example', 'e.g. {{value}}', { value: 'org.eclipse.ditto', interpolation: { escapeValue: false } })}
                                         />
                                     </Field>
                                     <Field label="ID" required={!thingToEdit} className={styles.flexField}
-                                            description="Unique identifier (without namespace).">
+                                            description={t('things.form.id-help', 'Unique identifier (without namespace).')}>
                                         <Input 
                                             value={thingIdField.id}
                                             onChange={e => setThingIdField({...thingIdField, id: e.currentTarget.value})}
                                             disabled={!!thingToEdit}
-                                            placeholder="my-thing-01"
+                                            placeholder="my-twin-01"
                                         />
                                     </Field>
                                 </div>
                                 {isType && !thingToEdit && parentId !== undefined && (
-                                    <Field label="Number of children" description="Instances to create based on this type.">
+                                    <Field label={t('things.form.children-number', 'Number of children')} description={t('things.form.children-number-help', 'Instances to create based on this Twin Type.')}>
                                         <Input type="number" value={numChildren} onChange={e => setNumChildren(Number(e.currentTarget.value))}/>
                                     </Field>
                                 )}
@@ -113,13 +125,13 @@ export const ThingForm = ({ thingToEdit, isType, funcFromType, funcFromZero, par
 
                             {/* --- SECTION: STRATEGY (Only Create) --- */}
                             {allowFromType && (
-                                <FieldSet label="Creation strategy" className="mt-3">
+                                <FieldSet label={t('things.form.strategy', 'Creation method')} className="mt-3">
                                     <div className="mb-3">
-                                        <RadioButtonGroup options={options} fullWidth value={creationMode} onChange={v => setCreationMode(v!)} />
+                                        <RadioButtonGroup options={getCreationModeOptions()} fullWidth value={creationMode} onChange={v => setCreationMode(v!)} />
                                     </div>
                                     {creationMode === enumOptions.FROM_TYPE && (
                                         <div className={styles.subSection}>
-                                            <Field label="Select Base Type" required>
+                                            <Field label={t('things.form.base-type', 'Base Twin Type')} required>
                                                 <Select 
                                                     options={types} 
                                                     value={selectedType} 
@@ -127,7 +139,7 @@ export const ThingForm = ({ thingToEdit, isType, funcFromType, funcFromZero, par
                                                     prefix={<Icon name="layer-group"/>}
                                                 />
                                             </Field>
-                                            <Field label="Customize properties" description="Override properties from the selected type">
+                                            <Field label={t('things.form.customize', 'Customize properties')} description={t('things.form.customize-help', 'Override properties from the selected Twin Type')}>
                                                 <Switch value={customizeType} onChange={e => setCustomizeType(!customizeType)} />
                                             </Field>
                                         </div>
@@ -137,10 +149,10 @@ export const ThingForm = ({ thingToEdit, isType, funcFromType, funcFromZero, par
 
                             {/* --- SECTION: BASIC INFO --- */}
                             <div className="mt-1">
-                                <h4>General details</h4>
-                                <p className={styles.sectionDesc}>General Details include essential information used to identify and describe the twin.</p>
+                                <h4>{t('things.form.general', 'General details')}</h4>
+                                <p className={styles.sectionDesc}>{t('things.form.general-help', 'General details include essential information used to identify and describe the Twin.')}</p>
                             
-                                <Field label="Policy ID">
+                                <Field label={t('common.policy-id', 'Policy ID')}>
                                     <Select 
                                         options={policies} 
                                         value={policyId} 
@@ -148,21 +160,21 @@ export const ThingForm = ({ thingToEdit, isType, funcFromType, funcFromZero, par
                                         disabled={disableAdvancedFields}
                                     />
                                 </Field>
-                                <Field label="Name">
+                                <Field label={t('common.name', 'Name')}>
                                     <Input value={basicInfo.name} onChange={e => setBasicInfo({...basicInfo, name: e.currentTarget.value})} disabled={disableAdvancedFields}/>
                                 </Field>
-                                <Field label="Description">
+                                <Field label={t('common.description', 'Description')}>
                                     <Input value={basicInfo.description} onChange={e => setBasicInfo({...basicInfo, description: e.currentTarget.value})} disabled={disableAdvancedFields}/>
                                 </Field>
-                                <Field label="Image URL">
+                                <Field label={t('things.form.image-url', 'Image URL')}>
                                     <Input value={basicInfo.image} onChange={e => setBasicInfo({...basicInfo, image: e.currentTarget.value})} disabled={disableAdvancedFields}/>
                                 </Field>
                             </div>
 
                             {/* --- SECTION: ATTRIBUTES & FEATURES --- */}
                             <div className="mt-4">
-                                <h4>Attributes</h4>
-                                <p className={styles.sectionDesc}>Attributes describe static characteristics of a twin and help identify it. Their values change rarely.</p>
+                                <h4>{t('common.attributes', 'Attributes')}</h4>
+                                <p className={styles.sectionDesc}>{t('things.form.attributes-help', 'Attributes describe static characteristics of a Twin and help identify it. Their values change rarely.')}</p>
                                 
                                 <div className={styles.editorSection}>
                                     <AttributeList 
@@ -172,8 +184,8 @@ export const ThingForm = ({ thingToEdit, isType, funcFromType, funcFromZero, par
                                     />
                                     <div style={{ height: '20px' }}></div>
                                 </div>
-                                <h4>Features</h4>
-                                <p className={styles.sectionDesc}>Features represent dynamic aspects of a twin, grouping data and functionality that change or operate over time.</p>
+                                <h4>{t('common.features', 'Features')}</h4>
+                                <p className={styles.sectionDesc}>{t('things.form.features-help', 'Features represent dynamic aspects of a Twin, grouping data and functionality that change or operate over time.')}</p>
                                 
                                 <div className={styles.editorSection}>
                                     <FeatureList 
@@ -187,7 +199,9 @@ export const ThingForm = ({ thingToEdit, isType, funcFromType, funcFromZero, par
                             {/* --- PREVIEW TOGGLE (Opcional, para no ensuciar UI) --- */}
                             <div className="mt-4">
                                 <Button variant="secondary" size="sm" fill="text" icon={showPreview ? "angle-up" : "angle-down"} onClick={() => setShowPreview(!showPreview)}>
-                                    {showPreview ? "Hide JSON Preview" : "Show JSON Preview"}
+                                    {showPreview
+                                        ? t('things.form.hide-json', 'Hide JSON preview')
+                                        : t('things.form.show-json', 'Show JSON preview')}
                                 </Button>
                                 {showPreview && (
                                     <TextArea className={styles.textArea} value={previewJson} readOnly />

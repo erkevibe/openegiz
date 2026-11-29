@@ -3,6 +3,7 @@ import { css } from '@emotion/css';
 import { useParams } from 'react-router';
 import { GrafanaTheme2, AppPluginMeta, PageLayoutType } from '@grafana/data';
 import { useStyles2, Alert } from '@grafana/ui';
+import { t } from '@grafana/i18n';
 import { PluginPage } from '@grafana/runtime';
 
 // Components
@@ -38,7 +39,7 @@ export const TypesPage = ({ meta, pageMode = TypesPageMode.List }: TypesPageProp
     // 1. Modo CHECK (Info del Type + Section)
     if (pageMode === TypesPageMode.Check) {
       if (!id) {
-        return <Alert title="Error">Type ID is required for check mode.</Alert>;
+        return <Alert title={t('common.error', 'Error')}>{t('types.page.id-missing-view', 'A Twin Type ID is required to view a Twin Type.')}</Alert>;
       }
       return (
         <TypeInfo 
@@ -59,7 +60,7 @@ export const TypesPage = ({ meta, pageMode = TypesPageMode.List }: TypesPageProp
     // 3. Modo EDIT
     if (pageMode === TypesPageMode.Edit) {
       if (!id) {
-        return <Alert title="Error">Type ID is required for editing.</Alert>;
+        return <Alert title={t('common.error', 'Error')}>{t('types.page.id-missing-edit', 'A Twin Type ID is required for editing.')}</Alert>;
       }
       return <TypeForm meta={meta} typeId={id} />;
     }

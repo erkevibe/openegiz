@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { AppEvents, SelectableValue } from '@grafana/data';
 import { getAppEvents } from '@grafana/runtime';
+import { t } from '@grafana/i18n';
 import { 
     deletePolicyService, 
     getAllPoliciesService, 
@@ -33,7 +34,7 @@ export const usePolicyLogic = () => {
         } catch (error) {
             appEvents.publish({
                 type: AppEvents.alertError.name,
-                payload: ["Error fetching policies list"],
+                payload: [t('policies.toast.fetch-failed', 'Error fetching policies list')],
             });
         } finally {
             setIsLoading(false);
@@ -66,12 +67,12 @@ export const usePolicyLogic = () => {
             await deletePolicyService(selectedId.value);
             appEvents.publish({
                 type: AppEvents.alertSuccess.name,
-                payload: [`Policy deleted successfully`],
+                payload: [t('policies.toast.deleted', 'Policy deleted successfully')],
             });
             setSelectedId(undefined);
             fetchPolicies();
         } catch (e: any) {
-            appEvents.publish({ type: AppEvents.alertError.name, payload: ["Error deleting policy"] });
+            appEvents.publish({ type: AppEvents.alertError.name, payload: [t('policies.toast.delete-failed', 'Error deleting policy')] });
         } finally {
             setIsProcessing(false);
             setShowDeleteModal(false);
@@ -87,7 +88,7 @@ export const usePolicyLogic = () => {
             // Opcional: Notificación visual suave
             appEvents.publish({
                 type: AppEvents.alertInfo.name,
-                payload: ["Policy content copied to editor"],
+                payload: [t('policies.toast.copied', 'Policy content copied to editor')],
             });
         }
     };
@@ -102,7 +103,7 @@ export const usePolicyLogic = () => {
         } catch (e) {
             appEvents.publish({
                 type: AppEvents.alertWarning.name,
-                payload: ["Invalid JSON format. Please check your syntax."],
+                payload: [t('policies.toast.invalid-json', 'Invalid JSON format. Please check your syntax.')],
             });
             return;
         }
@@ -113,7 +114,7 @@ export const usePolicyLogic = () => {
             
             appEvents.publish({
                 type: AppEvents.alertSuccess.name,
-                payload: ["Policy saved successfully"],
+                payload: [t('policies.toast.saved', 'Policy saved successfully')],
             });
             
             setNewPolicyJson(""); // Limpiamos tras guardar
@@ -124,7 +125,7 @@ export const usePolicyLogic = () => {
             
             appEvents.publish({
                 type: AppEvents.alertError.name,
-                payload: ["Error saving policy: " + msg],
+                payload: [t('policies.toast.save-failed', 'Error saving policy: {{message}}', { message: msg, interpolation: { escapeValue: false } })],
             });
         } finally {
             setIsProcessing(false);

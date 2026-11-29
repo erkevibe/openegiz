@@ -1,0 +1,110 @@
+{
+  "uid": "openegiz-3d-scene-gltf",
+  "title": "Pump Station – 3D Scene (glTF)",
+  "schemaVersion": 41,
+  "tags": [
+    "OpenEgiz",
+    "3D Scene"
+  ],
+  "time": {
+    "from": "now-15m",
+    "to": "now"
+  },
+  "refresh": "5s",
+  "templating": {
+    "list": [
+      {
+        "name": "twin",
+        "label": "Twin",
+        "type": "textbox",
+        "query": "",
+        "current": {
+          "text": "",
+          "value": ""
+        }
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 1,
+      "type": "openegiz-gltf-panel",
+      "title": "Pump Station",
+      "gridPos": {
+        "h": 20,
+        "w": 24,
+        "x": 0,
+        "y": 0
+      },
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "openegiz-telemetry"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "openegiz-telemetry"
+          },
+          "editorMode": "code",
+          "rawQuery": true,
+          "format": "table",
+          "rawSql": "SELECT thing_id AS \"thingId\", max(time) AS time,\n  max(value_num) FILTER (WHERE feature = 'temperature') AS temperature,\n  max(value_num) FILTER (WHERE feature = 'speed') AS speed,\n  max(value_num) FILTER (WHERE feature = 'valve') AS valve\nFROM telemetry_latest\nWHERE thing_id = 'org.openegiz.example:pump-station-01' AND feature IN ('temperature', 'speed', 'valve')\nGROUP BY thing_id"
+        }
+      ],
+      "options": {
+        "sceneUrl": "public/plugins/openegiz-gltf-panel/static/pump-station.glb",
+        "background": "theme",
+        "selectionVariable": "twin",
+        "bindings": [
+          {
+            "node": "Tank",
+            "thingId": "org.openegiz.example:pump-station-01",
+            "field": "temperature",
+            "color": {
+              "thresholds": [
+                {
+                  "value": 0,
+                  "color": "#3274d9"
+                },
+                {
+                  "value": 50,
+                  "color": "#f2cc0c"
+                },
+                {
+                  "value": 80,
+                  "color": "#e02f44"
+                }
+              ]
+            }
+          },
+          {
+            "node": "Impeller",
+            "thingId": "org.openegiz.example:pump-station-01",
+            "field": "speed",
+            "rotate": {
+              "axis": "z",
+              "inputMin": 0,
+              "inputMax": 3000,
+              "outMinDeg": 0,
+              "outMaxDeg": 360
+            }
+          },
+          {
+            "node": "Valve",
+            "thingId": "org.openegiz.example:pump-station-01",
+            "field": "valve",
+            "rotate": {
+              "axis": "y",
+              "inputMin": 0,
+              "inputMax": 100,
+              "outMinDeg": 0,
+              "outMaxDeg": 90
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

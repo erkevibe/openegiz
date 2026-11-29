@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { IFeature } from 'utils/interfaces/dittoThing';
 import { Button, Input, IconButton, useStyles2 } from '@grafana/ui';
+import { t } from '@grafana/i18n';
 import { GrafanaTheme2 } from '@grafana/data';
 import { css } from '@emotion/css';
 
@@ -31,17 +32,17 @@ export const FeatureList = ({ features, setFeatures, disabled }: Props) => {
                 <div className={styles.inputRow}>
                     <div className={styles.fieldGrow}>
                         <Input 
-                            placeholder="Feature Name (e.g. spotlight)" 
+                            placeholder={t('things.features.name-placeholder', 'Feature name (e.g. spotlight)')} 
                             value={name} 
                             onChange={e => setName(e.currentTarget.value)}
                         />
                     </div>
-                    <Button variant="secondary" onClick={handleAdd} icon="plus">Add</Button>
+                    <Button variant="secondary" onClick={handleAdd} icon="plus">{t('common.add', 'Add')}</Button>
                 </div>
             )}
 
             <div className={styles.list}>
-                {features.length === 0 && <div className={styles.empty}>No features added.</div>}
+                {features.length === 0 && <div className={styles.empty}>{t('things.features.empty', 'No features added.')}</div>}
                 {features.map((feat, idx) => (
                     <div key={`${feat.name}-${idx}`} className={styles.listItem}>
                         <span className={styles.keyText}>{feat.name}</span>

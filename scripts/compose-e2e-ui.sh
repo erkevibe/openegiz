@@ -23,7 +23,7 @@ else
 fi
 
 E2E_DIR="$ROOT/tests/e2e"
-if [ ! -d "$E2E_DIR/node_modules/playwright-core" ]; then
+if [ ! -d "$E2E_DIR/node_modules/playwright-core" ] || [ ! -d "$E2E_DIR/node_modules/mqtt" ]; then
   (cd "$E2E_DIR" && npm install --no-audit --no-fund)
 fi
 
@@ -36,4 +36,14 @@ export SCREENSHOT_DIR
 # directories; ensure Playwright creates its ephemeral profile under /tmp.
 export TMPDIR="/tmp"
 
-exec node "$E2E_DIR/grafana-e2e.mjs"
+# Operator UX suite (#73) publishes Telemetry over MQTT: the Production Profile
+# requires broker credentials, the Dev Profile allows anonymous local clients.
+export MQTT_URL="mqtt://127.0.0.1:${MQTT_PORT:-1883}"
+if [ "$PROFILE" = "prod" ]; then
+  export MQTT_USERNAME MQTT_PASSWORD
+else
+  unset MQTT_USERNAME MQTT_PASSWORD
+fi
+
+node "$E2E_DIR/grafana-e2e.mjs"
+node "$E2E_DIR/operator-ux-e2e.mjs"

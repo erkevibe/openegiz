@@ -2,6 +2,7 @@ import React, { useEffect } from 'react';
 import { AppEvents } from "@grafana/data";
 import { useTheme2 } from '@grafana/ui';
 import { getAppEvents } from '@grafana/runtime';
+import { t } from '@grafana/i18n';
 import { useNavigate } from 'react-router';
 import { PLUGIN_BASE_URL } from 'utils/data/consts';
 
@@ -23,15 +24,15 @@ export function TypeHierarchy({ id }: HierarchyProps) {
     const bgcolor = theme.colors.background.secondary;
 
     const parentsLabels: ListLabels = {
-        id: "Parent",
-        number: "Children number",
-        buttonsText: "parent"
+        id: t('types.hierarchy.parent', 'Parent'),
+        number: t('types.hierarchy.number', 'Number'),
+        add: t('types.hierarchy.add-parent', 'Add parent')
     }
 
     const childrenLabels: ListLabels = {
-        id: "Child",
-        number: "Number",
-        buttonsText: "child"
+        id: t('types.hierarchy.child', 'Child'),
+        number: t('types.hierarchy.number', 'Number'),
+        add: t('types.hierarchy.add-child', 'Add child')
     }
 
     // --- Actions ---
@@ -67,7 +68,9 @@ export function TypeHierarchy({ id }: HierarchyProps) {
             }
             appEvents.publish({
                 type: AppEvents.alertError.name,
-                payload: ["Error getting the parents: " + error.data?.message || error.message],
+                payload: [
+                    t('types.hierarchy.parents-failed', 'Error getting the parents: {{message}}', { message: error.data?.message || error.message, interpolation: { escapeValue: false } }),
+                ],
             });
             return []
         }
@@ -104,7 +107,7 @@ export function TypeHierarchy({ id }: HierarchyProps) {
             {/* PARENTS COLUMN */}
             <div className='col-12 col-md-6 mt-2' style={{ height: '100%' }}>
                 <div className='m-0 mr-md-1' style={{ backgroundColor: bgcolor, padding: '30px', height: '100%', borderRadius: theme.shape.borderRadius() }}>
-                    <h5><b>Parents</b></h5>
+                    <h5><b>{t('types.hierarchy.parents', 'Parents')}</b></h5>
                     <hr />
                     <HierarchyItems  
                         id={id} 
@@ -121,7 +124,7 @@ export function TypeHierarchy({ id }: HierarchyProps) {
             {/* CHILDREN COLUMN */}
             <div className='col-12 col-md-6 mt-2'>
                 <div className='m-0 ml-md-1' style={{ backgroundColor: bgcolor, padding: '30px', height: '100%', borderRadius: theme.shape.borderRadius() }}>
-                    <h5><b>Children</b></h5>
+                    <h5><b>{t('things.sections.children', 'Children')}</b></h5>
                     <hr />
                     <HierarchyItems 
                         id={id} 

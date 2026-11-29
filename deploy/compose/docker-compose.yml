@@ -345,6 +345,12 @@ services:
       DITTO_DEVOPS_PASSWORD: ${DITTO_DEVOPS_PASSWORD}
       DITTO_BASIC_AUTH: ${DITTO_BASIC_AUTH}
       DITTO_DEVOPS_BASIC_AUTH: ${DITTO_DEVOPS_BASIC_AUTH}
+      # Broker settings for the "Connect a device" snippets (provisioning).
+      MQTT_PUBLIC_HOST: ${OPENEGIZ_PUBLIC_HOST:-localhost}
+      MQTT_PUBLIC_PORT: ${MQTT_PORT:-1883}
+      MQTT_TLS: "false"
+      MQTT_AUTH_REQUIRED: "false"
+      MQTT_USERNAME: ${MQTT_USERNAME:-openegiz}
     ports:
       - "${OPENEGIZ_BIND:-127.0.0.1}:${GRAFANA_PORT:-3000}:3000"
     volumes:

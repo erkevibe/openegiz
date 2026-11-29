@@ -28,6 +28,11 @@ plugins/grafana-app/node_modules/
 plugins/grafana-app/dist/
 plugins/grafana-app/.eslintcache
 
+# plugins/gltf-panel build artifacts
+plugins/gltf-panel/node_modules/
+plugins/gltf-panel/dist/
+plugins/gltf-panel/.eslintcache
+
 # browser E2E test artifacts
 tests/e2e/node_modules/
 tests/e2e/screenshots/

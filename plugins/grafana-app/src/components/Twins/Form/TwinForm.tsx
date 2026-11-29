@@ -1,5 +1,6 @@
 import { AppPluginMeta, KeyValue } from '@grafana/data';
 import { Alert, Spinner } from '@grafana/ui';
+import { t } from '@grafana/i18n';
 import { ThingForm } from 'components/Things/Form/ThingForm';
 import React, { useEffect, useState, useCallback } from 'react';
 import { createOrUpdateTwinToBeChildService } from 'services/TwinsCompositionService';
@@ -41,7 +42,7 @@ export const TwinForm = ({ meta, twinId, parentId }: TwinFormProps) => {
       .catch((err) => {
         console.error('Error fetching twin data', err);
         if (!cancelled) {
-          setLoadError(`Failed to load twin "${twinId}".`);
+          setLoadError(t('twins.form.load-failed', 'Failed to load Twin "{{id}}".', { id: twinId, interpolation: { escapeValue: false } }));
         }
       })
       .finally(() => {
@@ -90,7 +91,12 @@ export const TwinForm = ({ meta, twinId, parentId }: TwinFormProps) => {
   }
 
   if (twinId && (loadError || !twinInfo)) {
-    return <Alert title="Error loading twin">{loadError || `Twin "${twinId}" could not be loaded.`}</Alert>;
+    return (
+      <Alert title={t('twins.form.load-error-title', 'Error loading Twin')}>
+        {loadError ||
+          t('twins.form.not-loaded', 'Twin "{{id}}" could not be loaded.', { id: twinId, interpolation: { escapeValue: false } })}
+      </Alert>
+    );
   }
 
   return (

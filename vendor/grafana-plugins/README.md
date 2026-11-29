@@ -1,6 +1,6 @@
 # Vendored Grafana Unity 3D Scene panel plugin
 
-As of ADR-0005 (`v2.1`), the OpenEgiz Grafana app plugin (`ertis-opentwins-app`) is owned and built directly from TypeScript/React source in [`plugins/grafana-app/`](../../plugins/grafana-app/). Its legacy vendored zip archive and byte-patching/SRI-rewriting script (`patch-branding.py`) have been retired.
+As of ADR-0005 (`v2.1`), the OpenEgiz Grafana app plugin (`openegiz-app` since v2.1, formerly `ertis-opentwins-app`) is owned and built directly from TypeScript/React source in [`plugins/grafana-app/`](../../plugins/grafana-app/). Its legacy vendored zip archive and byte-patching/SRI-rewriting script (`patch-branding.py`) have been retired.
 
 This directory retains only the Unity **3D Scene** panel plugin (`ertis-unity-panel.zip`) as a frozen patched artifact until a native glTF/Three.js 3D Scene panel replaces it:
 

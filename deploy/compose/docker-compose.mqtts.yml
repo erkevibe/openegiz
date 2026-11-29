@@ -12,3 +12,7 @@ services:
       - "${OPENEGIZ_PROD_BIND:-0.0.0.0}:${MQTTS_PORT:-8883}:8883"
     volumes:
       - "${MQTTS_CERTS_DIR:-./mosquitto/certs}:/mosquitto/certs:ro"
+  grafana:
+    environment:
+      MQTT_PUBLIC_PORT: ${MQTTS_PORT:-8883}
+      MQTT_TLS: "true"

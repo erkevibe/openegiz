@@ -1,0 +1,45 @@
+{
+  "gltf": {
+    "compression-error": "DRACO және meshopt сығу әдістеріне қолдау көрсетілмейді. 3D сахнаны сығусыз экспорттаңыз.",
+    "duplicate-nodes": "Атаулары қайталанатын түйіндер (әр атаудың алғашқы түйіні қолданылады): {{names}}",
+    "invalid-url": ".glb немесе .gltf файлының HTTP(S) мекенжайын не осы сайттағы жолын енгізіңіз.",
+    "load-error": "3D сахна жүктелмеді. Файлды тексеріп, оны браузерде ашуға болатынына көз жеткізіңіз.",
+    "loading": "3D сахна жүктеліп жатыр…",
+    "no-value": "Телеметрия мәні жоқ",
+    "progress": "3D сахна жүктеліп жатыр… {{progress}}%",
+    "tooltip-twin": "Егіз: {{thingId}}",
+    "tooltip-value": "Мәні: {{value}}",
+    "webgl-error": "3D сахна үшін WebGL іске қосылмады.",
+    "editor": {
+      "add": "Байланыс қосу",
+      "apply-camera": "Камераны қолдану",
+      "apply-rules": "Ережелерді қолдану",
+      "auto-fit": "Автоматты түрде сыйдыру",
+      "binding": "{{index}}-байланыс",
+      "bindings-invalid": "Дұрыс байланыстардың JSON массивін енгізіңіз.",
+      "bindings-json": "Байланыстар (JSON)",
+      "camera-invalid": "Орын мен нысана үшін үш сандық координатаны енгізіңіз.",
+      "camera-json": "Орны мен нысанасы (JSON)",
+      "export": "JSON экспорттау",
+      "field": "Мән өрісі",
+      "import": "JSON импорттау",
+      "node": "Түйін атауы",
+      "remove": "Жою",
+      "rules-invalid": "Ережелердің дұрыс нысанын енгізіңіз.",
+      "rules-json": "Ережелер (JSON: color, visible, rotate, translate)",
+      "twin-id": "Егіз ID"
+    },
+    "options": {
+      "background": "Фон",
+      "background-color": "Фон түсі",
+      "background-color-choice": "Түс",
+      "background-theme": "Тақырып",
+      "background-transparent": "Мөлдір",
+      "bindings": "Байланыстар",
+      "camera": "Камера",
+      "scene-url": "3D сахнаның URL мекенжайы",
+      "selection-variable": "Таңдау айнымалысы",
+      "selection-variable-help": "Басылған түйіннің егіз ID мәні жазылатын дашборд айнымалысы."
+    }
+  }
+}

@@ -3,13 +3,14 @@ import { AppEvents, SelectableValue, GrafanaTheme2 } from '@grafana/data'
 import { getAppEvents } from '@grafana/runtime'
 import { css } from '@emotion/css'
 import { Alert, Button, Form, FormAPI, RadioButtonGroup, Spinner, useStyles2 } from '@grafana/ui'
+import { t } from '@grafana/i18n';
 import React, { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router'
 
 import { checkIsEditor } from 'utils/auxFunctions/auth'
 import { PLUGIN_BASE_URL } from 'utils/data/consts'
 import { useConnectionForm } from './useConnectionForm'
-import { defaultOtherConnection, initConnectionData, ProtocolOptions } from './utils/constants'
+import { defaultOtherConnection, getProtocolOptions, initConnectionData, initProtocol } from './utils/constants'
 import { Protocols } from './ConnectionForm.types'
 import { createConnectionWithIdService, createConnectionWithoutIdService, getConnectionByIdService } from 'services/ConnectionsService'
 import { buildConnectionPayload } from './utils/payloadBuilder'
@@ -29,7 +30,7 @@ export function ConnectionForm({ path, existingConnectionId }: Parameters) {
     const navigate = useNavigate()
 
     const [isSaving, setIsSaving] = useState(false)
-    const [selectedProtocol, setSelectedProtocol] = useState<SelectableValue<Protocols>>(ProtocolOptions[0])
+    const [selectedProtocol, setSelectedProtocol] = useState<SelectableValue<Protocols>>(initProtocol)
     const [jsonOtherConnection, setJsonOtherConnection] = useState<any>(defaultOtherConnection)
     const [isLoading, setIsLoading] = useState(Boolean(existingConnectionId))
     const [loadedConnectionId, setLoadedConnectionId] = useState<string | undefined>()
@@ -57,7 +58,7 @@ export function ConnectionForm({ path, existingConnectionId }: Parameters) {
         setLoadedConnectionId(undefined);
         setCurrentConnection(initConnectionData);
         setJsonOtherConnection(defaultOtherConnection);
-        setSelectedProtocol(ProtocolOptions[0]);
+        setSelectedProtocol(initProtocol);
         setIsEditMode(Boolean(existingConnectionId));
 
         if (!existingConnectionId) {
@@ -84,7 +85,7 @@ export function ConnectionForm({ path, existingConnectionId }: Parameters) {
             })
             .catch(e => {
                 if (cancelled) { return; }
-                const msg = "Failed to load connection data: " + e.message;
+                const msg = t('connections.form.load-failed', 'Failed to load connection data: {{message}}', { message: e.message, interpolation: { escapeValue: false } });
                 setLoadError(msg);
                 appEvents.publish({ type: AppEvents.alertError.name, payload: [msg] });
             })
@@ -119,7 +120,14 @@ export function ConnectionForm({ path, existingConnectionId }: Parameters) {
         submitPromise
             .then(() => {
                 logger.info(`[ConnectionForm] Connection ${isEditMode ? 'updated' : 'created'} successfully.`);
-                appEvents.publish({ type: AppEvents.alertSuccess.name, payload: [`Connection ${isEditMode ? 'updated' : 'created'}`] });
+                appEvents.publish({
+                    type: AppEvents.alertSuccess.name,
+                    payload: [
+                        isEditMode
+                            ? t('connections.form.updated', 'Connection updated')
+                            : t('connections.form.created', 'Connection created'),
+                    ],
+                });
                 goBackToList();
             })
             .catch((e: Error) => {
@@ -131,7 +139,13 @@ export function ConnectionForm({ path, existingConnectionId }: Parameters) {
                 } catch (e) { }
                 appEvents.publish({
                     type: AppEvents.alertError.name,
-                    payload: [`Connection has not been ${isEditMode ? 'updated' : 'created'}. ` + msg]
+                    payload: [
+                        `${
+                            isEditMode
+                                ? t('connections.form.update-failed', 'Connection has not been updated.')
+                                : t('connections.form.create-failed', 'Connection has not been created.')
+                        } ${msg}`,
+                    ]
                 });
             })
             .finally(() => {
@@ -168,10 +182,10 @@ export function ConnectionForm({ path, existingConnectionId }: Parameters) {
         return (
             <div className={styles.centeredWrapper}>
                 <div className={styles.formPanel}>
-                    <Alert title="Error loading connection">{loadError}</Alert>
+                    <Alert title={t('connections.form.load-error-title', 'Error loading connection')}>{loadError}</Alert>
                     <div>
                         <Button variant="secondary" fill="outline" icon="arrow-left" onClick={goBackToList}>
-                            Back to list
+                            {t('common.back-to-list', 'Back to list')}
                         </Button>
                     </div>
                 </div>
@@ -180,8 +194,10 @@ export function ConnectionForm({ path, existingConnectionId }: Parameters) {
     }
 
     const buttonText = isSaving
-        ? (isEditMode ? 'Updating...' : 'Creating...')
-        : (isEditMode ? 'Update Connection' : 'Create Connection');
+        ? (isEditMode ? t('common.updating', 'Updating...') : t('common.creating', 'Creating...'))
+        : (isEditMode
+            ? t('connections.form.update-button', 'Update connection')
+            : t('connections.form.create-button', 'Create connection'));
 
     const buttonIcon = isSaving ? "spinner" : undefined;
 
@@ -192,17 +208,19 @@ export function ConnectionForm({ path, existingConnectionId }: Parameters) {
                 {/* Header Section */}
                 <div className={styles.header}>
                     <h2>
-                        {isEditMode ? `Edit Connection: ${currentConnection.id}` : 'Create New Connection'}
+                        {isEditMode
+                            ? t('connections.form.edit-title', 'Edit connection: {{id}}', { id: currentConnection.id, interpolation: { escapeValue: false } })
+                            : t('connections.form.create-title', 'Create new connection')}
                     </h2>
                     <Button variant="secondary" fill="outline" icon="arrow-left" onClick={goBackToList}>
-                        Back to list
+                        {t('common.back-to-list', 'Back to list')}
                     </Button>
                 </div>
 
                 {/* Protocol Selector */}
                 <div className={styles.radioGroupContainer}>
                     <RadioButtonGroup
-                        options={ProtocolOptions}
+                        options={getProtocolOptions()}
                         value={selectedProtocol.value}
                         onChange={(v) => setSelectedProtocol({ label: v, value: v })}
                         disabled={isEditMode}

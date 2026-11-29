@@ -92,6 +92,18 @@ export const getStyles = (theme: GrafanaTheme2) => {
       line-height: 1.4;
     `,
 
+    // --- LIVE UPDATES ---
+    // Appears at once, fades out over 1.5 s when `data-changed` is removed.
+    liveValue: css`
+      border-radius: ${theme.shape.radius.default};
+      transition: background-color 1.5s ease-out;
+
+      &[data-changed='true'] {
+        background-color: ${theme.colors.warning.transparent};
+        transition: none;
+      }
+    `,
+
     // --- LINKS ---
     parentLink: css`
       display: inline-flex;

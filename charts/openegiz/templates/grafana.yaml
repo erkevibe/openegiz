@@ -3,11 +3,11 @@
 {{- $extendedUrl := printf "http://%s:%v" (include "openegiz.extendedApi.fullname" .) .Values.extendedApi.service.port -}}
 {{- $grafanaIni := `[plugins]
 plugin_admin_enabled = true
-allow_loading_unsigned_plugins = ertis-unity-panel,ertis-opentwins-app
+allow_loading_unsigned_plugins = ertis-unity-panel,openegiz-app,openegiz-gltf-panel
 preinstall_disabled = true
 
 [navigation.app_sections]
-ertis-opentwins-app = root -1700
+openegiz-app = root -1700
 
 [analytics]
 reporting_enabled = false
@@ -44,19 +44,22 @@ datasources:
 ` $timescaledbUrl .Values.timescaledb.database -}}
 {{- $pluginYaml := printf `apiVersion: 1
 apps:
-  - type: ertis-opentwins-app
+  - type: openegiz-app
     org_id: 1
     jsonData:
       dittoURL: %s
       extendedURL: %s
       dittoUsername: ditto
       dittoDevopsUsername: devops
+      mqttPublicPort: %v
+      mqttAuthRequired: %t
     secureJsonData:
       dittoPassword: $DITTO_PASSWORD
       dittoBasicAuth: $DITTO_BASIC_AUTH
       dittoDevopsPassword: $DITTO_DEVOPS_PASSWORD
       dittoDevopsBasicAuth: $DITTO_DEVOPS_BASIC_AUTH
-` $dittoUrl $extendedUrl -}}
+` $dittoUrl $extendedUrl .Values.mosquitto.service.port (not .Values.mosquitto.allowAnonymous) -}}
+{{- $gltfDashboard := .Files.Get "dashboards/3d-scene-gltf.json" }}
 {{- $dashboardsYaml := `apiVersion: 1
 providers:
   - name: openegiz
@@ -80,6 +83,8 @@ data:
     {{- $datasourceYaml | nindent 4 }}
   plugin-openegiz-app.yaml: |
     {{- $pluginYaml | nindent 4 }}
+  3d-scene-gltf.json: |
+    {{- $gltfDashboard | nindent 4 }}
   dashboards.yaml: |
     {{- $dashboardsYaml | nindent 4 }}
 ---
@@ -116,7 +121,7 @@ spec:
       labels:
         {{- include "openegiz.componentLabels" (dict "context" . "component" "grafana") | nindent 8 }}
       annotations:
-        checksum/config: {{ printf "%s%s%s%s" $grafanaIni $datasourceYaml $pluginYaml $dashboardsYaml | sha256sum }}
+        checksum/config: {{ printf "%s%s%s%s%s" $grafanaIni $datasourceYaml $pluginYaml $dashboardsYaml $gltfDashboard | sha256sum }}
     spec:
       {{- with .Values.global.imagePullSecrets }}
       imagePullSecrets:
@@ -227,7 +232,11 @@ spec:
         - name: plugins
           emptyDir: {}
         - name: dashboards
-          emptyDir: {}
+          configMap:
+            name: {{ include "openegiz.grafana.fullname" . }}-config
+            items:
+              - key: 3d-scene-gltf.json
+                path: 3d-scene-gltf.json
         {{- if not .Values.grafana.persistence.enabled }}
         - name: data
           emptyDir: {}

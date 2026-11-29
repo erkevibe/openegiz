@@ -1,5 +1,6 @@
 import { SelectableValue } from '@grafana/data'
 import { Button, ConfirmModal } from '@grafana/ui'
+import { t } from '@grafana/i18n';
 import React, { useState } from 'react'
 
 interface ConnectionActionsProps {
@@ -25,9 +26,11 @@ export const ConnectionActions: React.FC<ConnectionActionsProps> = ({ selected, 
         toggleIcon = "spinner";
     }
 
-    let toggleText = isConnectionOpen ? 'Close' : 'Open';
+    let toggleText = isConnectionOpen ? t('common.close', 'Close') : t('common.open', 'Open');
     if (isLoading) {
-        toggleText = isConnectionOpen ? 'Closing...' : 'Opening...';
+        toggleText = isConnectionOpen
+            ? t('connections.actions.closing', 'Closing...')
+            : t('connections.actions.opening', 'Opening...');
     }
 
     return (
@@ -43,17 +46,18 @@ export const ConnectionActions: React.FC<ConnectionActionsProps> = ({ selected, 
                 </Button>
             )}
             <Button variant="secondary" icon="pen" onClick={onEdit} disabled={isLoading}>
-                Edit
+                {t('common.edit', 'Edit')}
             </Button>
             <Button variant="destructive" icon="trash-alt" onClick={() => setShowDeleteModal(true)} disabled={isLoading}>
-                Delete
+                {t('common.delete', 'Delete')}
             </Button>
             
             <ConfirmModal
                 isOpen={showDeleteModal}
-                title="Delete connection"
-                body="Are you sure you want to delete this connection? This action cannot be undone."
-                confirmText="Confirm Delete"
+                title={t('connections.actions.delete-title', 'Delete connection')}
+                body={t('connections.actions.delete-body', 'Are you sure you want to delete this connection? This action cannot be undone.')}
+                confirmText={t('common.delete', 'Delete')}
+                dismissText={t('common.cancel', 'Cancel')}
                 icon="exclamation-triangle"
                 onConfirm={() => {
                     onDelete();

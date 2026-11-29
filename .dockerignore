@@ -1,6 +1,6 @@
 # Keep the Plugin Bundle image build context (packaging/grafana-plugins/
 # Dockerfile, built from the repository root) to exactly what it copies: the
-# first-party Grafana app plugin source, the vendored Unity 3D Scene panel,
+# first-party Grafana plugin sources, the vendored Unity 3D Scene panel,
 # and the init container packaging scripts. Everything else -- .git, generated
 # credentials in deploy/compose/.env, node_modules, dist, local Unity build/ --
 # stays out of the build context and out of `docker build` cache invalidations.
@@ -13,6 +13,13 @@ plugins/grafana-app/node_modules/**
 plugins/grafana-app/dist
 plugins/grafana-app/dist/**
 plugins/grafana-app/.eslintcache
+!plugins/gltf-panel/
+!plugins/gltf-panel/**
+plugins/gltf-panel/node_modules
+plugins/gltf-panel/node_modules/**
+plugins/gltf-panel/dist
+plugins/gltf-panel/dist/**
+plugins/gltf-panel/.eslintcache
 !vendor/
 !vendor/grafana-plugins/
 !vendor/grafana-plugins/ertis-unity-panel.zip

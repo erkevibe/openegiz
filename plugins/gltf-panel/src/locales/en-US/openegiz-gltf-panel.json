@@ -1,0 +1,45 @@
+{
+  "gltf": {
+    "compression-error": "DRACO and meshopt compression are not supported. Export the 3D Scene without compression.",
+    "duplicate-nodes": "Duplicate node names (using the first): {{names}}",
+    "editor": {
+      "add": "Add binding",
+      "apply-camera": "Apply camera",
+      "apply-rules": "Apply rules",
+      "auto-fit": "Auto-fit",
+      "binding": "Binding {{index}}",
+      "bindings-invalid": "Enter a JSON array of valid bindings.",
+      "bindings-json": "Bindings JSON",
+      "camera-invalid": "Enter three numeric coordinates for position and target.",
+      "camera-json": "Position and target (JSON)",
+      "export": "Export JSON",
+      "field": "Value field",
+      "import": "Import JSON",
+      "node": "Node name",
+      "remove": "Remove",
+      "rules-invalid": "Enter a valid rules object.",
+      "rules-json": "Rules JSON (color, visible, rotate, translate)",
+      "twin-id": "Twin ID"
+    },
+    "invalid-url": "Enter an HTTP(S) URL or same-origin path to a .glb or .gltf file.",
+    "load-error": "Could not load the 3D Scene. Check the file and whether your browser can access it.",
+    "loading": "Loading 3D Scene…",
+    "no-value": "No Telemetry value",
+    "options": {
+      "background": "Background",
+      "background-color": "Background color",
+      "background-color-choice": "Color",
+      "background-theme": "Theme",
+      "background-transparent": "Transparent",
+      "bindings": "Bindings",
+      "camera": "Camera",
+      "scene-url": "3D Scene URL",
+      "selection-variable": "Selection variable",
+      "selection-variable-help": "Dashboard variable set to the Twin ID of a clicked node."
+    },
+    "progress": "Loading 3D Scene… {{progress}}%",
+    "tooltip-twin": "Twin: {{thingId}}",
+    "tooltip-value": "Value: {{value}}",
+    "webgl-error": "Could not start WebGL for the 3D Scene."
+  }
+}

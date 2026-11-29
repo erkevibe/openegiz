@@ -1,6 +1,9 @@
 import React, { useState, useEffect, Fragment } from 'react'
 import { AppPluginMeta, KeyValue } from '@grafana/data'
 import { useNavigate } from 'react-router';
+import { LinkButton } from '@grafana/ui'
+import { t } from '@grafana/i18n'
+import { checkIsEditor } from 'utils/auxFunctions/auth'
 import { PLUGIN_BASE_URL } from 'utils/data/consts';
 
 // Interfaces & Services
@@ -34,6 +37,11 @@ export function TypeInfo({ path, id, meta, section }: Parameters) {
 
     const [selected, setSelectedState] = useState<string>(() => resolveSection(section));
     const [typeInfo, setTypeInfo] = useState<IDittoThing>({ thingId: "", policyId: "" });
+    const [canCreate, setCanCreate] = useState(false);
+
+    useEffect(() => {
+        checkIsEditor().then(setCanCreate)
+    }, [])
 
     const getTypeInfoData = () => {
         getTypeService(id)
@@ -84,6 +92,16 @@ export function TypeInfo({ path, id, meta, section }: Parameters) {
                 selected={selected} 
                 setSelected={handleTabChange} 
                 funcDelete={deleteTypeService}
+                extraActions={canCreate && (
+                    <LinkButton
+                        icon="plus"
+                        variant="primary"
+                        href={`${PLUGIN_BASE_URL}/twins/wizard?type=${encodeURIComponent(id)}`}
+                        data-testid="type-create-twin"
+                    >
+                        {t('types.info.create-twin', 'Create Twin')}
+                    </LinkButton>
+                )}
             />
             {getComponent()}
         </Fragment>

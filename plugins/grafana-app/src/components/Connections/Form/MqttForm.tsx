@@ -1,12 +1,13 @@
 import React, { MouseEvent } from 'react';
 import { Field, Input, Switch, InlineLabel, Button } from '@grafana/ui';
+import { t } from '@grafana/i18n';
 import { MappersSection } from './subcomponents/MappersSection';
 import { SourcesSection } from './subcomponents/SourcesSection';
 import { TargetsSection } from './subcomponents/TargetsSection';
 import { SslSection } from './subcomponents/SslSection';
 import { ConnectionData } from 'utils/interfaces/connections';
 import { Protocols } from './ConnectionForm.types';
-import { initMapping, InvalidMsg, keys } from './utils/constants';
+import { initMapping, getInvalidMsg, keys } from './utils/constants';
 
 interface Props {
   connectionData: ConnectionData;
@@ -32,15 +33,15 @@ export const MqttForm: React.FC<Props> = ({ connectionData, handlers, protocol, 
   return (
     <div style={{ minHeight: '100%', width: '100%' }}>
       <div style={{ marginBottom: '40px' }}>
-        <h4>General information</h4>
+        <h4>{t('connections.form.general', 'General information')}</h4>
         <hr style={{ marginBottom: '20px' }} />
 
         <Field
-          label="Identifier"
+          label={t('connections.form.identifier', 'Identifier')}
           required={true}
-          description="A unique identifier for the connection"
+          description={t('connections.form.identifier-help', 'A unique identifier for the connection')}
           invalid={isInvalid(connectionData.id)}
-          error={isInvalid(connectionData.id) ? InvalidMsg : ''}
+          error={isInvalid(connectionData.id) ? getInvalidMsg() : ''}
         >
           <Input
             id="id"
@@ -52,10 +53,10 @@ export const MqttForm: React.FC<Props> = ({ connectionData, handlers, protocol, 
           />
         </Field>
 
-        <Field label="Status" description="Initial connection status">
+        <Field label={t('common.status', 'Status')} description={t('connections.form.status-help', 'Initial connection status')}>
           <div style={{ display: 'flex', alignItems: 'center' }}>
-            <InlineLabel width={5.1} transparent style={{ marginRight: '10px' }}>
-              {connectionData.initStatus ? 'Open' : 'Close'}
+            <InlineLabel width="auto" transparent style={{ marginRight: '10px' }}>
+              {connectionData.initStatus ? t('common.open', 'Open') : t('common.closed', 'Closed')}
             </InlineLabel>
             <Switch
               value={connectionData.initStatus}
@@ -65,7 +66,7 @@ export const MqttForm: React.FC<Props> = ({ connectionData, handlers, protocol, 
           </div>
         </Field>
 
-        <Field label="Host URI" required={true} description="Host address and port of the broker">
+        <Field label={t('connections.form.host', 'Host URI')} required={true} description={t('connections.form.host-help', 'Host address and port of the broker')}>
           <div style={{ display: 'flex', alignItems: 'center' }}>
             <InlineLabel transparent width={4} style={{ marginRight: '10px' }}>
               {connectionData.ssl ? 'ssl://' : 'tcp://'}
@@ -81,10 +82,10 @@ export const MqttForm: React.FC<Props> = ({ connectionData, handlers, protocol, 
           </div>
         </Field>
 
-        <Field label="Authentication" description="Enable username and password authentication">
+        <Field label={t('connections.form.auth', 'Authentication')} description={t('connections.form.auth-help', 'Enable username and password authentication')}>
           <div style={{ display: 'flex', alignItems: 'center' }}>
-            <InlineLabel transparent width={7} style={{ marginRight: '10px' }}>
-              {connectionData.hasAuth ? 'Enabled' : 'Disabled'}
+            <InlineLabel transparent width="auto" style={{ marginRight: '10px' }}>
+              {connectionData.hasAuth ? t('common.enabled', 'Enabled') : t('common.disabled', 'Disabled')}
             </InlineLabel>
             <Switch
               value={connectionData.hasAuth}
@@ -95,7 +96,7 @@ export const MqttForm: React.FC<Props> = ({ connectionData, handlers, protocol, 
 
         {connectionData.hasAuth && (
           <div style={{ display: 'flex', gap: '10px', marginBottom: '10px' }}>
-            <Field label="Username" style={{ flex: 1 }}>
+            <Field label={t('common.username', 'Username')} style={{ flex: 1 }}>
               <Input
                 id="username"
                 name="username"
@@ -103,7 +104,7 @@ export const MqttForm: React.FC<Props> = ({ connectionData, handlers, protocol, 
                 onChange={handlers.handleOnChangeInput}
               />
             </Field>
-            <Field label="Password" style={{ flex: 1 }}>
+            <Field label={t('common.password', 'Password')} style={{ flex: 1 }}>
               <Input
                 id="password"
                 name="password"
@@ -115,10 +116,10 @@ export const MqttForm: React.FC<Props> = ({ connectionData, handlers, protocol, 
           </div>
         )}
 
-        <Field label="SSL" description="SSL required or not">
+        <Field label="SSL" description={t('connections.form.ssl-help', 'SSL required or not')}>
           <div style={{ display: 'flex', alignItems: 'center' }}>
-            <InlineLabel transparent width={7} style={{ marginRight: '10px' }}>
-              {connectionData.ssl ? 'Enabled' : 'Disabled'}
+            <InlineLabel transparent width="auto" style={{ marginRight: '10px' }}>
+              {connectionData.ssl ? t('common.enabled', 'Enabled') : t('common.disabled', 'Disabled')}
             </InlineLabel>
             <Switch
               value={connectionData.ssl}
@@ -137,11 +138,11 @@ export const MqttForm: React.FC<Props> = ({ connectionData, handlers, protocol, 
       </div>
 
       <div style={{ marginBottom: '40px' }}>
-        <h4>Message mapping</h4>
+        <h4>{t('connections.form.message-mapping', 'Message mapping')}</h4>
         <hr style={{ marginBottom: '20px' }} />
         <div style={{ display: 'flex', justifyContent: 'center', marginBottom: '15px' }}>
           <Button variant="secondary" onClick={handlers.handleAddMapper}>
-            Add JavaScript mapping
+            {t('connections.form.add-mapping', 'Add JavaScript mapping')}
           </Button>
         </div>
         <MappersSection
@@ -155,11 +156,11 @@ export const MqttForm: React.FC<Props> = ({ connectionData, handlers, protocol, 
       </div>
 
       <div style={{ marginBottom: '40px' }}>
-        <h4>Sources</h4>
+        <h4>{t('connections.form.sources', 'Sources')}</h4>
         <hr style={{ marginBottom: '20px' }} />
         <div style={{ display: 'flex', justifyContent: 'center', marginBottom: '15px' }}>
           <Button variant="secondary" onClick={handlers.handleAddSource}>
-            Add source
+            {t('connections.form.add-source', 'Add source')}
           </Button>
         </div>
         <SourcesSection
@@ -174,11 +175,11 @@ export const MqttForm: React.FC<Props> = ({ connectionData, handlers, protocol, 
       </div>
 
       <div style={{ marginBottom: '10px' }}>
-        <h4>Targets</h4>
+        <h4>{t('connections.form.targets', 'Targets')}</h4>
         <hr style={{ marginBottom: '20px' }} />
         <div style={{ display: 'flex', justifyContent: 'center', marginBottom: '15px' }}>
           <Button variant="secondary" onClick={handlers.handleAddTarget}>
-            Add target
+            {t('connections.form.add-target', 'Add target')}
           </Button>
         </div>
         <TargetsSection

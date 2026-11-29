@@ -1,6 +1,6 @@
 # OpenEgiz Grafana App Plugin
 
-First-party Grafana app plugin source for OpenEgiz (`ertis-opentwins-app`), adopted from [ertis-research/grafana-app-opentwins](https://github.com/ertis-research/grafana-app-opentwins) v2.0.2 under the Apache License, Version 2.0 (see [LICENSE](LICENSE) and [ADR-0005](../../docs/adr/0005-first-party-grafana-app-plugin.md)).
+First-party Grafana app plugin source for OpenEgiz (`openegiz-app`), adopted from [ertis-research/grafana-app-opentwins](https://github.com/ertis-research/grafana-app-opentwins) v2.0.2 under the Apache License, Version 2.0 (see [LICENSE](LICENSE) and [ADR-0005](../../docs/adr/0005-first-party-grafana-app-plugin.md)).
 
 ## Development
 

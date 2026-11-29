@@ -1,6 +1,7 @@
 import { Button, ConfirmModal, Modal, Spinner } from "@grafana/ui"
 import React, { useState, Fragment, useEffect } from "react"
 import { useNavigate } from 'react-router';
+import { t } from '@grafana/i18n';
 import { getCurrentUserRole, isEditor, Roles } from 'utils/auxFunctions/auth';
 import { enumNotification } from 'utils/auxFunctions/general';
 import { PLUGIN_BASE_URL } from 'utils/data/consts';
@@ -19,13 +20,20 @@ export const ButtonsInfo = ({ thingId, isType, funcDelete, funcDeleteChildren, e
     const resourceSegment = isType ? 'types' : 'twins';
     const resourceRoot = `${PLUGIN_BASE_URL}/${resourceSegment}`;
     
-    const title = (isType) ? "type" : "twin"
-    const messageDelete = `Delete ${title}`
-    const descriptionDelete = `Are you sure you want to remove the ${title} with id `
-    const descriptionDeleteChildren = "Choose if you want to remove the twin alone, unlinking its children, or remove the twin and all its children."
-    const messageSuccess = `The ${title} has been deleted correctly.`
-    const messageError = `The ${title} has not been deleted correctly.`
-    const descriptionError = "Refresh the page or check for errors."
+    const messageDelete = isType
+        ? t('things.delete.type-title', 'Delete Twin Type')
+        : t('things.delete.twin-title', 'Delete Twin')
+    const getDeleteBody = (id: string) => isType
+        ? t('things.delete.type-body', 'Are you sure you want to remove the Twin Type with ID {{id}}?', { id, interpolation: { escapeValue: false } })
+        : t('things.delete.twin-body', 'Are you sure you want to remove the Twin with ID {{id}}?', { id, interpolation: { escapeValue: false } })
+    const descriptionDeleteChildren = t('things.delete.children-help', 'Choose if you want to remove the Twin alone, unlinking its children, or remove the Twin and all its children.')
+    const messageSuccess = isType
+        ? t('things.delete.type-done', 'The Twin Type has been deleted.')
+        : t('things.delete.twin-done', 'The Twin has been deleted.')
+    const messageError = isType
+        ? t('things.delete.type-failed', 'The Twin Type could not be deleted.')
+        : t('things.delete.twin-failed', 'The Twin could not be deleted.')
+    const descriptionError = t('things.delete.failed-help', 'Refresh the page or check for errors.')
 
     const [userRole, setUserRole] = useState<string>(Roles.VIEWER)
     const [showDeleteModal, setShowDeleteModal] = useState<string>()
@@ -69,12 +77,12 @@ export const ButtonsInfo = ({ thingId, isType, funcDelete, funcDeleteChildren, e
                     <ConfirmModal 
                         isOpen={true} 
                         title={messageDelete} 
-                        body={descriptionDelete + `${idToDelete}?`} 
+                        body={getDeleteBody(idToDelete)} 
                         description={descriptionDeleteChildren} 
                         confirmationText={idToDelete} 
-                        confirmText={"With children"} 
-                        alternativeText={"Without children"} 
-                        dismissText={"Cancel"} 
+                        confirmText={t('common.with-children', 'With children')} 
+                        alternativeText={t('common.without-children', 'Without children')} 
+                        dismissText={t('common.cancel', 'Cancel')} 
                         onAlternative={() => deleteThing(funcDelete, idToDelete)} 
                         onDismiss={() => hideNotification(false)} 
                         onConfirm={() => deleteThing(funcDeleteChildren, idToDelete)} 
@@ -85,8 +93,9 @@ export const ButtonsInfo = ({ thingId, isType, funcDelete, funcDeleteChildren, e
                     <ConfirmModal 
                         isOpen={true} 
                         title={messageDelete} 
-                        body={descriptionDelete + `${idToDelete}?`} 
-                        confirmText={"Delete"} 
+                        body={getDeleteBody(idToDelete)} 
+                        confirmText={t('common.delete', 'Delete')} 
+                        dismissText={t('common.cancel', 'Cancel')} 
                         onConfirm={() => deleteThing(funcDelete, idToDelete)} 
                         onDismiss={() => hideNotification(false)} 
                     />
@@ -136,32 +145,32 @@ export const ButtonsInfo = ({ thingId, isType, funcDelete, funcDeleteChildren, e
                 {/* 4. BOTÓN EDITAR */}
                 <Button 
                     icon="copy" 
-                    tooltip="Copy" 
+                    tooltip={t('common.copy', 'Copy')} 
                     variant="secondary" 
                     onClick={handleOnCopy}
                     hidden={isType}
                 >
-                    Copy
+                    {t('common.copy', 'Copy')}
                 </Button>
 
                 {/* 4. BOTÓN EDITAR */}
                 <Button 
                     icon="pen" 
-                    tooltip="Edit" 
+                    tooltip={t('common.edit', 'Edit')} 
                     variant="secondary" 
                     onClick={handleOnEdit}
                 >
-                    Edit
+                    {t('common.edit', 'Edit')}
                 </Button>
 
                 {/* 5. BOTÓN ELIMINAR */}
                 <Button 
                     icon="trash-alt" 
-                    tooltip="Delete" 
+                    tooltip={t('common.delete', 'Delete')} 
                     variant="destructive" 
                     onClick={handleOnDelete}
                 >
-                    Delete
+                    {t('common.delete', 'Delete')}
                 </Button>
             </div>
         </Fragment>

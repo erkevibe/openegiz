@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Select, TextArea, Button, Icon, ConfirmModal, useStyles2, Spinner, Alert } from '@grafana/ui';
+import { t } from '@grafana/i18n';
 import { Roles, getCurrentUserRole, hasAuth } from 'utils/auxFunctions/auth';
 import { usePolicyLogic } from './usePolicyLogic';
 import { PoliciesListProps } from './PoliciesList.types';
@@ -33,8 +34,8 @@ export const PoliciesList = ({ path }: PoliciesListProps) => {
         return (
             <div className={styles.noPermission}>
                 <Icon name="lock" size="xxl" style={{ marginBottom: '10px' }} />
-                <h3>Access Denied</h3>
-                <p>You need editor privileges to manage policies.</p>
+                <h3>{t('policies.list.access-denied', 'Access denied')}</h3>
+                <p>{t('policies.list.access-denied-help', 'You need editor privileges to manage policies.')}</p>
             </div>
         );
     }
@@ -46,7 +47,7 @@ export const PoliciesList = ({ path }: PoliciesListProps) => {
                 {/* --- LEFT PANEL: VIEW & MANAGE --- */}
                 <div className={styles.panel}>
                     <div className={styles.panelHeader}>
-                        <span className={styles.panelTitle}>Policies</span>
+                        <span className={styles.panelTitle}>{t('app.nav.policies', 'Policies')}</span>
                         {isLoading && <Spinner size={14} />}
                     </div>
                     
@@ -58,7 +59,7 @@ export const PoliciesList = ({ path }: PoliciesListProps) => {
                                 value={selectedId}
                                 onChange={(v) => setSelectedId(v)}
                                 prefix={<Icon name="search" />}
-                                placeholder="Select policy..."
+                                placeholder={t('policies.list.select', 'Select policy...')}
                                 isClearable
                             />
                         </div>
@@ -69,9 +70,9 @@ export const PoliciesList = ({ path }: PoliciesListProps) => {
                             icon="pen" 
                             disabled={!selectedId || isProcessing}
                             onClick={onEditPolicy}
-                            tooltip="Copy JSON to create/update panel"
+                            tooltip={t('policies.list.edit-tooltip', 'Copy JSON to create/update panel')}
                         >
-                            Edit
+                            {t('common.edit', 'Edit')}
                         </Button>
 
                         {/* Delete Button (Full Text) */}
@@ -81,7 +82,7 @@ export const PoliciesList = ({ path }: PoliciesListProps) => {
                             disabled={!selectedId || isProcessing}
                             onClick={() => setShowDeleteModal(true)}
                         >
-                            Delete
+                            {t('common.delete', 'Delete')}
                         </Button>
                     </div>
 
@@ -91,7 +92,7 @@ export const PoliciesList = ({ path }: PoliciesListProps) => {
                             className={styles.codeTextArea}
                             value={selectedPolicyContent ? JSON.stringify(selectedPolicyContent, undefined, 4) : ""} 
                             readOnly 
-                            placeholder="// Select a policy to view its content"
+                            placeholder={`// ${t('policies.list.content-placeholder', 'Select a policy to view its content')}`}
                         />
                     </div>
                 </div>
@@ -99,15 +100,18 @@ export const PoliciesList = ({ path }: PoliciesListProps) => {
                 {/* --- RIGHT PANEL: CREATE / UPDATE --- */}
                 <div className={styles.panel}>
                     <div className={styles.panelHeader}>
-                        <span className={styles.panelTitle}>Create or Update Policy</span>
+                        <span className={styles.panelTitle}>{t('policies.list.editor-title', 'Create or update policy')}</span>
                         <Icon name="plus-circle" />
                     </div>
 
                     {/* Disclaimer Alert */}
                     <div className={styles.disclaimerBox}>
-                        <Alert title="Important Configuration" severity="info" className={styles.disclaimerBox}>
-                            Please ensure you include the <b>default user</b> (configured in Plugin Settings) 
-                            in the <code>entries</code> list. Otherwise, you won&apos;t be able to query this policy or its twins.
+                        <Alert
+                            title={t('policies.list.disclaimer-title', 'Important configuration')}
+                            severity="info"
+                            className={styles.disclaimerBox}
+                        >
+                            {t('policies.list.disclaimer', 'Make sure the default user (set in the plugin configuration) is included in the "entries" list. Otherwise, you will not be able to query this policy or its Twins.')}
                         </Alert>
                     </div>
 
@@ -127,7 +131,7 @@ export const PoliciesList = ({ path }: PoliciesListProps) => {
                             onClick={onSavePolicy}
                             disabled={isProcessing || !newPolicyJson}
                         >
-                            {isProcessing ? "Saving..." : "Save Policy"}
+                            {isProcessing ? t('common.saving', 'Saving...') : t('policies.list.save', 'Save policy')}
                         </Button>
                     </div>
                 </div>
@@ -136,9 +140,10 @@ export const PoliciesList = ({ path }: PoliciesListProps) => {
             {/* Confirm Modal */}
             <ConfirmModal
                 isOpen={showDeleteModal}
-                title="Delete Policy"
-                body={`Are you sure you want to delete "${selectedId?.value}"? This action cannot be undone.`}
-                confirmText="Delete"
+                title={t('policies.list.delete-title', 'Delete policy')}
+                body={t('policies.list.delete-body', 'Are you sure you want to delete "{{id}}"? This action cannot be undone.', { id: selectedId?.value, interpolation: { escapeValue: false } })}
+                confirmText={t('common.delete', 'Delete')}
+                dismissText={t('common.cancel', 'Cancel')}
                 icon="trash-alt"
                 onConfirm={onDeleteConfirm}
                 onDismiss={() => setShowDeleteModal(false)}

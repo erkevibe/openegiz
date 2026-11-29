@@ -2,9 +2,24 @@ import React from 'react'
 import { css } from '@emotion/css'
 import { GrafanaTheme2 } from '@grafana/data'
 import { FilterPill, useStyles2, Icon, useTheme2 } from '@grafana/ui'
+import { t } from '@grafana/i18n';
 import { capitalize, defaultIfNoExist } from 'utils/auxFunctions/general'
 import { IDittoThing } from 'utils/interfaces/dittoThing'
 import { ButtonsInfo } from './ButtonsInfo'
+
+// Section ids are part of the URL; only their labels are translated.
+const sectionLabel = (section: string): string => {
+    switch (section) {
+        case 'information':
+            return t('things.sections.information', 'Information')
+        case 'children':
+            return t('things.sections.children', 'Children')
+        case 'hierarchy':
+            return t('things.sections.hierarchy', 'Hierarchy')
+        default:
+            return capitalize(section)
+    }
+}
 
 interface Parameters {
     thing: IDittoThing
@@ -15,9 +30,10 @@ interface Parameters {
     funcDelete: any
     funcDeleteChildren?: any
     enableCopy?: boolean
+    extraActions?: React.ReactNode
 }
 
-export const ThingHeader = ({ thing, isType, sections, selected, setSelected, funcDelete, funcDeleteChildren, enableCopy = false }: Parameters) => {
+export const ThingHeader = ({ thing, isType, sections, selected, setSelected, funcDelete, funcDeleteChildren, enableCopy = false, extraActions }: Parameters) => {
     
     // 1. Hook de estilos 
     const styles = useStyles2(getStyles);
@@ -58,7 +74,7 @@ export const ThingHeader = ({ thing, isType, sections, selected, setSelected, fu
                 {sections.map((item) => (
                     <FilterPill
                         key={item}
-                        label={capitalize(item)}
+                        label={sectionLabel(item)}
                         selected={item === selected}
                         onClick={() => setSelected(item)}
                     />
@@ -67,6 +83,7 @@ export const ThingHeader = ({ thing, isType, sections, selected, setSelected, fu
 
             {/* SECCIÓN DERECHA: Acciones */}
             <div className={styles.actionsGroup}>
+                {extraActions}
                 <ButtonsInfo  
                     thingId={thing.thingId} 
                     isType={isType} 
@@ -163,5 +180,7 @@ const getStyles = (theme: GrafanaTheme2) => ({
     actionsGroup: css`
         display: flex;
         justify-content: flex-end;
+        flex-wrap: wrap;
+        gap: ${theme.spacing(1)};
     `
 });

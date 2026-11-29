@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { AppEvents, GrafanaTheme2 } from '@grafana/data';
 import { Button, Field, Form, Input, useStyles2, Spinner } from '@grafana/ui';
+import { t } from '@grafana/i18n';
 import { getAppEvents } from '@grafana/runtime';
 import { css } from '@emotion/css';
 import { duplicateTwinService } from 'services/TwinsService';
@@ -35,12 +36,12 @@ const useTwinCopy = (sourceId: string) => {
 
             appEvents.publish({
                 type: AppEvents.alertSuccess.name,
-                payload: ["The twin has been duplicated successfully. You can access it from the main twins tab."]
+                payload: [t('twins.copy.done', 'The Twin has been duplicated successfully. You can access it from the Twins tab.')]
             });
         } catch (error) {
             appEvents.publish({
                 type: AppEvents.alertError.name,
-                payload: ["The twin could not be duplicated. Check the fields entered and the API connection."]
+                payload: [t('twins.copy.failed', 'The Twin could not be duplicated. Check the fields entered and the API connection.')]
             });
         } finally {
             setIsLoading(false);
@@ -63,7 +64,7 @@ export function TwinCopy({ id }: TwinCopyProps) {
     const styles = useStyles2(getStyles);
     const { isLoading, handleDuplicateTwin, goBackToList } = useTwinCopy(id);
 
-    const descriptionDuplicate = "Enter the id and namespace you want the duplicate twin to have. Note that all its children will also be copied.";
+    const descriptionDuplicate = t('twins.copy.help', 'Enter the ID and namespace you want the duplicate Twin to have. Note that all its children will also be copied.');
 
     useEffect(() => {
         checkIsEditor().then((res) => {
@@ -81,11 +82,11 @@ export function TwinCopy({ id }: TwinCopyProps) {
                 {/* Header Section */}
                 <div className={styles.header}>
                     <div>
-                        <h2>Duplicate Twin</h2>
+                        <h2>{t('twins.copy.title', 'Duplicate Twin')}</h2>
                         <p className={styles.subHeader}>{descriptionDuplicate}</p>
                     </div>
                     <Button variant="secondary" fill="outline" icon="arrow-left" onClick={() => goBackToList()}>
-                        Back
+                        {t('common.back', 'Back')}
                     </Button>
                 </div>
 
@@ -94,29 +95,29 @@ export function TwinCopy({ id }: TwinCopyProps) {
                     {({ register, errors }) => (
                         <>
                             <Field
-                                label="Namespace"
+                                label={t('common.namespace', 'Namespace')}
                                 required
                                 disabled={isLoading}
                                 invalid={!!errors.namespace}
                                 error={errors.namespace?.message}
                             >
                                 <Input
-                                    {...register("namespace", { required: "Namespace is required" })}
-                                    placeholder="e.g. production"
+                                    {...register("namespace", { required: t('twins.copy.namespace-required', 'Namespace is required') })}
+                                    placeholder={t('things.common.example', 'e.g. {{value}}', { value: 'production', interpolation: { escapeValue: false } })}
                                     disabled={isLoading}
                                 />
                             </Field>
 
                             <Field
-                                label="Id"
+                                label="ID"
                                 required
                                 disabled={isLoading}
                                 invalid={!!errors.id}
                                 error={errors.id?.message}
                             >
                                 <Input
-                                    {...register("id", { required: "ID is required" })}
-                                    placeholder="e.g. my-new-twin-01"
+                                    {...register("id", { required: t('twins.copy.id-required', 'ID is required') })}
+                                    placeholder={t('things.common.example', 'e.g. {{value}}', { value: 'my-new-twin-01', interpolation: { escapeValue: false } })}
                                     disabled={isLoading}
                                 />
                             </Field>
@@ -128,7 +129,9 @@ export function TwinCopy({ id }: TwinCopyProps) {
                                     variant="primary"
                                     disabled={isLoading}
                                 >
-                                    {isLoading ? 'Duplicating...' : 'Duplicate'}
+                                    {isLoading
+                                        ? t('twins.copy.duplicating', 'Duplicating...')
+                                        : t('twins.copy.duplicate', 'Duplicate')}
                                 </Button>
                             </div>
                         </>

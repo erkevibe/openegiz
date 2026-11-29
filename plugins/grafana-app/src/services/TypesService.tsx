@@ -82,8 +82,9 @@ export const getAllRootTypesService = async () => {
 /**
  * (READ) Gets all types (including nested).
  */
-export const getAllTypesService = async () => {
-    return await fetchFromGrafanaProxy(`${PROXY_EXTENDED_URL}/types/all`, {
+export const getAllTypesService = async (cursor?: string) => {
+    const query = cursor ? `?option=size(200),cursor(${cursor})` : '';
+    return await fetchFromGrafanaProxy(`${PROXY_EXTENDED_URL}/types/all${query}`, {
         method: 'GET'
     });
 }

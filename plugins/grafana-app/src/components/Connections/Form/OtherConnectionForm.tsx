@@ -1,6 +1,7 @@
 // src/components/ConnectionForm/components/OtherConnectionForm.tsx
 import React from 'react'
 import { CodeEditor } from '@grafana/ui'
+import { t } from '@grafana/i18n';
 
 interface Props {
     jsonOtherConnection: any
@@ -12,7 +13,7 @@ export const OtherConnectionForm: React.FC<Props> = ({ jsonOtherConnection, setJ
 
     return (
         <div style={{ width: '100%', marginBottom: '10px' }}>
-            <h4> Connection definition </h4>
+            <h4>{t('connections.form.definition', 'Connection definition')}</h4>
             <hr style={{ marginBottom: '20px' }} />
             
             <CodeEditor 

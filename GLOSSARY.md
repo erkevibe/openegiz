@@ -31,7 +31,7 @@ An access-control document governing which subjects may read or write a Twin's a
 _Avoid_: ACL, role, permission set
 
 **3D Scene**:
-A compiled WebGL visualization bundle linked to one or more Twins and rendered inside a dashboard panel.
+A 3D visualization of one or more Twins rendered inside a dashboard panel: a standard glTF scene file (`.glb`/`.gltf`) whose named nodes are bound to Twin data, or, in the legacy Unity panel, a compiled WebGL build.
 _Avoid_: Unity build, 3D model, asset pack
 
 **Reference Example**:

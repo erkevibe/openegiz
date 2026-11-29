@@ -82,6 +82,8 @@ services:
       GF_SERVER_DOMAIN: ${OPENEGIZ_DOMAIN:-localhost}
       GF_SERVER_ROOT_URL: ${GRAFANA_ROOT_URL:-https://%(domain)s/}
       GF_SECURITY_COOKIE_SECURE: "true"
+      MQTT_PUBLIC_HOST: ${OPENEGIZ_DOMAIN:-localhost}
+      MQTT_AUTH_REQUIRED: "true"
     ports: !reset []
 
   unity:

@@ -2,14 +2,16 @@ import React, { Fragment, useState, useEffect } from 'react';
 import { AppPluginMeta, KeyValue } from '@grafana/data';
 import { useNavigate } from 'react-router';
 
-import { IDittoThing } from 'utils/interfaces/dittoThing';
+import { useLiveTwin } from 'live/useLiveTwin';
 import { PLUGIN_BASE_URL } from 'utils/data/consts';
-import { deleteTwinService, getTwinService, getTwinsPaginatedService } from 'services/TwinsService';
+import { deleteTwinService, getTwinsPaginatedService } from 'services/TwinsService';
 import { deleteTwinWithChildrenService } from 'services/TwinsCompositionService';
 
 import { ThingHeader } from 'components/Things/Info/subcomponents/ThingHeader';
 import { ThingInfo } from 'components/Things/Info/ThingInfo';
 import { ThingsList } from 'components/Things/List/ThingsList';
+
+import { ConnectDevice } from './Connect/ConnectDevicePanel';
 
 interface Parameters {
   path: string;
@@ -23,14 +25,14 @@ enum Sections {
   children = 'children',
 }
 
-export function TwinInfo({ path, id, section }: Parameters) {
+export function TwinInfo({ path, id, meta, section }: Parameters) {
   const navigate = useNavigate();
 
   const resolveSection = (raw?: string): Sections =>
     raw && Object.values(Sections).includes(raw as Sections) ? (raw as Sections) : Sections.information;
 
   const [selected, setSelectedState] = useState<string>(() => resolveSection(section));
-  const [twinInfo, setTwinInfo] = useState<IDittoThing>({ thingId: '', policyId: '' });
+  const { twin: twinInfo, status: liveStatus } = useLiveTwin(id);
 
   const absolutePath = `${PLUGIN_BASE_URL}/${path}`;
 
@@ -41,20 +43,10 @@ export function TwinInfo({ path, id, section }: Parameters) {
     }
   }, [section]);
 
-  const getTwinInfoData = () => {
-    getTwinService(id)
-      .then((res) => setTwinInfo(res))
-      .catch((err) => console.error('Error fetching twin:', err));
-  };
-
   const handleTabChange = (newSection: string) => {
     setSelectedState(newSection);
     navigate(`${absolutePath}/${id}/${newSection}`);
   };
-
-  useEffect(() => {
-    getTwinInfoData();
-  }, [id]);
 
   const getComponent = () => {
     switch (selected) {
@@ -72,7 +64,13 @@ export function TwinInfo({ path, id, section }: Parameters) {
 
       case Sections.information:
       default:
-        return <ThingInfo thingInfo={twinInfo} />;
+        return (
+          <ThingInfo
+            thingInfo={twinInfo}
+            liveStatus={liveStatus}
+            telemetryDatasourceUid={meta.jsonData?.telemetryDatasourceUid}
+          />
+        );
     }
   };
 
@@ -88,6 +86,7 @@ export function TwinInfo({ path, id, section }: Parameters) {
         funcDeleteChildren={deleteTwinWithChildrenService}
         enableCopy={true}
       />
+      {twinInfo.thingId === id && <ConnectDevice key={id} twin={twinInfo} config={meta.jsonData} />}
       {getComponent()}
     </Fragment>
   );
