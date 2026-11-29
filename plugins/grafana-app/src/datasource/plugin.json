@@ -1,0 +1,20 @@
+{
+  "$schema": "https://raw.githubusercontent.com/grafana/grafana/master/docs/sources/developers/plugins/plugin.schema.json",
+  "type": "datasource",
+  "id": "openegiz-identity-datasource",
+  "name": "OpenEgiz Identity Proxy",
+  "backend": true,
+  "executable": "gpx_openegiz_identity",
+  "metrics": false,
+  "info": {
+    "description": "Forwards per-user OAuth requests to Ditto and the Extended API",
+    "author": { "name": "OpenEgiz" },
+    "logos": { "small": "img/logo-mark.svg", "large": "img/logo-mark.svg" },
+    "version": "%VERSION%",
+    "updated": "2026-11-29"
+  },
+  "dependencies": {
+    "grafanaDependency": ">=12.0.0",
+    "plugins": []
+  }
+}

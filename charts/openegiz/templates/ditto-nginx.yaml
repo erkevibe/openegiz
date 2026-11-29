@@ -1,5 +1,5 @@
 {{- $gatewayHost := include "openegiz.ditto.gateway.fullname" . -}}
-{{- $nginxConf := printf `worker_processes 2;
+{{- $nginxConf := replace "__GATEWAY_HOST__" $gatewayHost `worker_processes 2;
 events {
   worker_connections 1024;
 }
@@ -7,6 +7,7 @@ http {
   charset utf-8;
   default_type application/json;
   include mime.types;
+  # slightly above the gateway read-timeout of 60 seconds
   proxy_connect_timeout 70;
   proxy_send_timeout 70;
   proxy_read_timeout 70;
@@ -15,17 +16,25 @@ http {
   large_client_header_buffers 4 16k;
   merge_slashes off;
 
+  # Only a real Bearer scheme skips nginx's Basic auth: "Basic ...Bearer" must not.
   map $http_authorization $authentication {
     default "Authentication required";
-    "~Bearer" "off";
+    "~^Bearer\s" "off";
   }
   map $http_authorization $nginx_auth_user {
     default "nginx:${remote_user}";
-    "~Bearer" "";
+    "~^Bearer\s" "";
+  }
+  # Some Ditto versions (3.8.0) also read the pre-authenticated subject from a
+  # query parameter, which would bypass the header set below. Reject the name in
+  # the query string in any case and with any of its characters percent-encoded.
+  map $args $preauth_in_query {
+    default 0;
+    "~*(?:x|%58|%78)(?:-|%2d)(?:d|%44|%64)(?:i|%49|%69)(?:t|%54|%74)(?:t|%54|%74)(?:o|%4f|%6f)(?:-|%2d)(?:p|%50|%70)(?:r|%52|%72)(?:e|%45|%65)(?:-|%2d)(?:a|%41|%61)(?:u|%55|%75)(?:t|%54|%74)(?:h|%48|%68)(?:e|%45|%65)(?:n|%4e|%6e)(?:t|%54|%74)(?:i|%49|%69)(?:c|%43|%63)(?:a|%41|%61)(?:t|%54|%74)(?:e|%45|%65)(?:d|%44|%64)" 1;
   }
 
   upstream ditto-gateway {
-    server %s:8080;
+    server __GATEWAY_HOST__:8080;
   }
 
   server {
@@ -37,6 +46,7 @@ http {
     }
 
     location /api {
+      if ($preauth_in_query) { return 400; }
       include nginx-cors.conf;
       auth_basic                    $authentication;
       auth_basic_user_file          nginx.htpasswd;
@@ -54,6 +64,7 @@ http {
     }
 
     location /ws {
+      if ($preauth_in_query) { return 400; }
       auth_basic                    $authentication;
       auth_basic_user_file          nginx.htpasswd;
       proxy_set_header              X-Forwarded-User          $remote_user;
@@ -69,7 +80,12 @@ http {
       proxy_send_timeout            1d;
     }
 
+    # In the locations below the gateway authenticates (or needs no) caller, so a
+    # client's own x-ditto-pre-authenticated header must never reach it. nginx
+    # picks a location from the decoded, normalised path but forwards the raw one,
+    # so a request routed here is not necessarily handled by this API in Ditto.
     location /health {
+      proxy_set_header              x-ditto-pre-authenticated "";
       include nginx-cors.conf;
       access_log off;
       proxy_pass                    http://ditto-gateway/health;
@@ -78,6 +94,7 @@ http {
     }
 
     location /status {
+      proxy_set_header              x-ditto-pre-authenticated "";
       include nginx-cors.conf;
       access_log off;
       proxy_pass                    http://ditto-gateway/overall/status;
@@ -86,6 +103,7 @@ http {
     }
 
     location /stats {
+      proxy_set_header              x-ditto-pre-authenticated "";
       include nginx-cors.conf;
       access_log off;
       proxy_pass                    http://ditto-gateway/stats;
@@ -94,13 +112,17 @@ http {
     }
 
     location /devops {
+      proxy_set_header              x-ditto-pre-authenticated "";
       include nginx-cors.conf;
       proxy_pass                    http://ditto-gateway/devops;
       proxy_http_version            1.1;
       proxy_set_header              Host                      $http_host;
     }
 
+    # Connections API: authenticated by the gateway's own devops user.
     location /api/2/connections {
+      if ($preauth_in_query) { return 400; }
+      proxy_set_header              x-ditto-pre-authenticated "";
       include nginx-cors.conf;
       proxy_pass                    http://ditto-gateway;
       proxy_http_version            1.1;
@@ -110,7 +132,7 @@ http {
     }
   }
 }
-` $gatewayHost -}}
+` -}}
 apiVersion: v1
 kind: ConfigMap
 metadata:

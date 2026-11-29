@@ -98,6 +98,11 @@
       "tls": "Use TLS (MQTTS)",
       "tls-label": "Use a CA file to verify the broker",
       "username": "MQTT username"
+    },
+    "auth-mode": {
+      "label": "Auth Mode",
+      "oidc": "Per-user OIDC",
+      "shared": "Shared credential"
     }
   },
   "connections": {

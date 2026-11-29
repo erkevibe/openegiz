@@ -33,6 +33,13 @@ export const buildOpenApiSpec = (serverUrl: string = '/api/v1') => ({
             bearerAuth: {
                 type: 'http',
                 scheme: 'bearer',
+                bearerFormat: 'JWT',
+                description:
+                    'With OIDC_ENABLED=true (Per-User OIDC Auth Mode): the caller\'s OIDC access token, ' +
+                    'required on every operation except /health and the Connections operations, and forwarded ' +
+                    'to Eclipse Ditto so that Policies apply per user. A missing or invalid token gets 401; ' +
+                    '503 means the issuer\'s signing keys cannot be obtained. With OIDC_ENABLED unset and ' +
+                    'AUTH_ENABLED=true: the shared AUTH_TOKEN.',
             },
             basicAuth: {
                 type: 'http',
@@ -573,6 +580,7 @@ export const buildOpenApiSpec = (serverUrl: string = '/api/v1') => ({
         '/connections': {
             get: {
                 tags: ['Connections'],
+                security: [{ basicAuth: [] }],
                 summary: 'List Eclipse Ditto connection IDs and names',
                 operationId: 'listConnections',
                 responses: {
@@ -591,6 +599,7 @@ export const buildOpenApiSpec = (serverUrl: string = '/api/v1') => ({
             },
             post: {
                 tags: ['Connections'],
+                security: [{ basicAuth: [] }],
                 summary: 'Submit a Ditto connectivity piggyback command',
                 operationId: 'postConnectionCommand',
                 requestBody: {
@@ -604,12 +613,14 @@ export const buildOpenApiSpec = (serverUrl: string = '/api/v1') => ({
             parameters: [{ $ref: '#/components/parameters/ConnectionId' }],
             get: {
                 tags: ['Connections'],
+                security: [{ basicAuth: [] }],
                 summary: 'Retrieve a connection by ID',
                 operationId: 'getConnection',
                 responses: { '200': { description: 'Connection configuration' } },
             },
             delete: {
                 tags: ['Connections'],
+                security: [{ basicAuth: [] }],
                 summary: 'Delete a connection by ID',
                 operationId: 'deleteConnection',
                 responses: { '204': { description: 'Connection deleted' } },
@@ -618,6 +629,7 @@ export const buildOpenApiSpec = (serverUrl: string = '/api/v1') => ({
         '/connections/{connectionId}/open': {
             post: {
                 tags: ['Connections'],
+                security: [{ basicAuth: [] }],
                 summary: 'Open a connection',
                 operationId: 'openConnection',
                 parameters: [{ $ref: '#/components/parameters/ConnectionId' }],
@@ -627,6 +639,7 @@ export const buildOpenApiSpec = (serverUrl: string = '/api/v1') => ({
         '/connections/{connectionId}/close': {
             post: {
                 tags: ['Connections'],
+                security: [{ basicAuth: [] }],
                 summary: 'Close a connection',
                 operationId: 'closeConnection',
                 parameters: [{ $ref: '#/components/parameters/ConnectionId' }],

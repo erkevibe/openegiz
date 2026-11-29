@@ -48,11 +48,22 @@ spec:
               value: "http://{{ include "openegiz.ditto.nginx.fullname" . }}:{{ .Values.ditto.nginx.service.port }}"
             - name: DITTO_USERNAME_API
               value: "ditto"
+            {{- if .Values.oidc.enabled }}
+            - name: OIDC_ENABLED
+              value: "true"
+            - name: OIDC_ISSUER
+              value: {{ include "openegiz.oidc.issuer" . | quote }}
+            - name: OIDC_AUDIENCE
+              value: {{ .Values.oidc.audience | quote }}
+            - name: DITTO_PASSWORD_API
+              value: ""
+            {{- else }}
             - name: DITTO_PASSWORD_API
               valueFrom:
                 secretKeyRef:
                   name: {{ include "openegiz.secretName" . }}
                   key: ditto-password
+            {{- end }}
             - name: DITTO_USERNAME_DEVOPS
               value: "devops"
             - name: DITTO_PASSWORD_DEVOPS
@@ -68,7 +79,7 @@ spec:
               value: {{ .Values.extendedApi.defaultPolicyIds | default "default:basic_policy" | quote }}
             - name: AUTH_ENABLED
               value: {{ .Values.extendedApi.auth.enabled | quote }}
-            {{- if .Values.extendedApi.auth.enabled }}
+            {{- if and .Values.extendedApi.auth.enabled (not .Values.oidc.enabled) }}
             - name: AUTH_TOKEN
               valueFrom:
                 secretKeyRef:

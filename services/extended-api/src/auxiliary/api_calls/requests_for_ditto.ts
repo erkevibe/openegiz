@@ -5,6 +5,7 @@
 
 import axios, { AxiosResponse } from 'axios';
 import { RequestResponse } from '../types';
+import { getOidcRequestContext, isOidcEnabled } from '../../middleware/oidc';
 
 const tokenAPI: string = Buffer.from(`${process.env.DITTO_USERNAME_API}:${process.env.DITTO_PASSWORD_API}`, 'utf8').toString('base64')
 const tokenDevops: string = Buffer.from(`${process.env.DITTO_USERNAME_DEVOPS}:${process.env.DITTO_PASSWORD_DEVOPS}`, 'utf8').toString('base64')
@@ -36,14 +37,39 @@ const getFunction = (method: Method) => {
     }
 }
 
-export const executeRequestWithoutData = async (method: Method, token: string, path: string = ""): Promise<RequestResponse> => {
+/**
+ * Authorization header for Twin, Twin Type and Policy calls. In OIDC mode this
+ * is the caller's own access token, or undefined when there is no verified
+ * caller; the shared API credential is never a fallback there (ADR-0010).
+ */
+const apiAuthorization = (): string | undefined => {
+    const caller = getOidcRequestContext()
+    if (caller) return `Bearer ${caller.token}`
+    return isOidcEnabled() ? undefined : `Basic ${tokenAPI}`
+}
+
+/** Connection administration uses the devops credential in both Auth Modes. */
+const devopsAuthorization = (): string => `Basic ${tokenDevops}`
+
+// A new object per call: callers mutate the responses they receive.
+const noCallerResponse = (): RequestResponse => ({
+    status: 401,
+    message: "Unauthorized: no verified caller token for this request to Eclipse Ditto"
+})
+
+// A redirect must not carry a caller's token to another location.
+const redirectPolicy = (): { maxRedirects?: number } => (isOidcEnabled() ? { maxRedirects: 0 } : {})
+
+const executeRequestWithoutData = async (method: Method, authorization: string | undefined, path: string = ""): Promise<RequestResponse> => {
+    if (!authorization) return noCallerResponse()
     if(all_logs) console.log("[Request execution in Eclipse Ditto] WITHOUT DATA. " + method.toString() + " " + path)
     try {
         const response = await getFunction(method)(
             process.env.DITTO_URI_THINGS + path,
             {
+                ...redirectPolicy(),
                 headers: {
-                    'Authorization': `Basic ${token}`,
+                    'Authorization': authorization,
                     'Accept': 'application/json'
                 }
             }
@@ -78,18 +104,20 @@ export const executeRequestWithoutData = async (method: Method, token: string, p
     }
 };
 
-export const executeRequestWithData = async (method: Method, token: string, path: string = "", data: any = {}, contentType: any = "application/json", extraHeaders: Record<string, string> = {}): Promise<RequestResponse> => {
+const executeRequestWithData = async (method: Method, authorization: string | undefined, path: string = "", data: any = {}, contentType: any = "application/json", extraHeaders: Record<string, string> = {}): Promise<RequestResponse> => {
+    if (!authorization) return noCallerResponse()
     if(all_logs) console.log("[Request execution in Eclipse Ditto] WITH DATA. " + method.toString() + " " + path)
     try {
         const response = await getFunction(method)(
             process.env.DITTO_URI_THINGS + path,
             data,
             {
+                ...redirectPolicy(),
                 headers: {
-                    'Authorization': `Basic ${token}`,
                     'Content-Type': contentType + "; charset=utf-8",
                     'Accept': 'application/json',
-                    ...extraHeaders
+                    ...extraHeaders,
+                    'Authorization': authorization
                 }
             }
         )
@@ -124,41 +152,41 @@ export const executeRequestWithData = async (method: Method, token: string, path
 };
 
 export const executePOST = async (path: string = "", data: any = {}): Promise<RequestResponse> => {
-    return await executeRequestWithData(Method.POST, tokenAPI, pathAPI + path, data = data);
+    return await executeRequestWithData(Method.POST, apiAuthorization(), pathAPI + path, data = data);
 };
 
 export const executePOSTTextPlain = async (path: string = "", data: any): Promise<RequestResponse> => {
-    return await executeRequestWithData(Method.POST, tokenAPI, (pathAPI + path), data, "text/plain")
+    return await executeRequestWithData(Method.POST, apiAuthorization(), (pathAPI + path), data, "text/plain")
 };
 
 export const executePUT = async (path: string = "", data: any = {}, extraHeaders: Record<string, string> = {}): Promise<RequestResponse> => {
-    return await executeRequestWithData(Method.PUT, tokenAPI, pathAPI + path, data, "application/json", extraHeaders)
+    return await executeRequestWithData(Method.PUT, apiAuthorization(), pathAPI + path, data, "application/json", extraHeaders)
 }
 
 export const executePATCH = async (path: string = "", data: any = {}): Promise<RequestResponse> => {
-    return await executeRequestWithData(Method.PATCH, tokenAPI, pathAPI + path, data, "application/merge-patch+json")
+    return await executeRequestWithData(Method.PATCH, apiAuthorization(), pathAPI + path, data, "application/merge-patch+json")
 }
 
 export const executeGET = async (path: string = ""): Promise<RequestResponse> => {
-    return await executeRequestWithoutData(Method.GET, tokenAPI, pathAPI + path)
+    return await executeRequestWithoutData(Method.GET, apiAuthorization(), pathAPI + path)
 }
 
 export const executeDELETE = async (path: string = ""): Promise<RequestResponse> => {
-    return await executeRequestWithoutData(Method.DELETE, tokenAPI, pathAPI + path)
+    return await executeRequestWithoutData(Method.DELETE, apiAuthorization(), pathAPI + path)
 }
 
 export const executePOST_DEVOPS = async (path: string = "", data: any = {}): Promise<RequestResponse> => {
-    return await executeRequestWithData(Method.POST, tokenDevops, path, data)
+    return await executeRequestWithData(Method.POST, devopsAuthorization(), path, data)
 }
 
 export const executeGET_DEVOPS = async (path: string = ""): Promise<RequestResponse> => {
-    return await executeRequestWithoutData(Method.GET, tokenDevops, pathAPI + path)
+    return await executeRequestWithoutData(Method.GET, devopsAuthorization(), pathAPI + path)
 }
 
 export const executePOSTTextPlain_DEVOPS = async (path: string = "", data: any): Promise<RequestResponse> => {
-    return await executeRequestWithData(Method.POST, tokenDevops, pathAPI + path, data, "text/plain")
+    return await executeRequestWithData(Method.POST, devopsAuthorization(), pathAPI + path, data, "text/plain")
 }
 
 export const executeDELETE_DEVOPS = async (path: string = ""): Promise<RequestResponse> => {
-    return await executeRequestWithoutData(Method.DELETE, tokenDevops, pathAPI + path)
+    return await executeRequestWithoutData(Method.DELETE, devopsAuthorization(), pathAPI + path)
 }

@@ -1,0 +1,21 @@
+# Per-User OIDC Auth Mode (ADR-0010): the Identity Proxy, a backend datasource
+# of the OpenEgiz app. `oauthPassThru` makes Grafana hand it the signed-in
+# user's IdP token. Mounted by docker-compose.oidc.yml.
+apiVersion: 1
+datasources:
+  - name: OpenEgiz Identity Proxy
+    uid: openegiz-identity
+    type: openegiz-identity-datasource
+    access: proxy
+    editable: false
+    jsonData:
+      dittoURL: http://ditto-nginx:80
+      extendedURL: http://extended-api:8080
+      dittoDevopsUsername: devops
+      forwardToken: access
+      oauthPassThru: true
+      groupsClaim: groups
+      adminGroups:
+        - openegiz-admins
+    secureJsonData:
+      dittoDevopsPassword: $DITTO_DEVOPS_PASSWORD

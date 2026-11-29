@@ -17,6 +17,10 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: plugins/grafana-app/go.mod
+          cache-dependency-path: plugins/grafana-app/go.sum
       - uses: azure/setup-helm@v5
       - name: Static checks (same as `make lint`)
         run: make lint
@@ -137,6 +141,60 @@ jobs:
           docker compose -f deploy/compose/docker-compose.yml -f deploy/compose/docker-compose.prod.yml ps -a
           docker compose -f deploy/compose/docker-compose.yml -f deploy/compose/docker-compose.prod.yml logs --no-color --tail=200
 
+  compose-oidc-e2e:
+    name: compose OIDC e2e (ubuntu-24.04)
+    needs: lint
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Enable Per-User OIDC Auth Mode with the bundled Reference IdP
+        run: |
+          bash scripts/compose-env.sh
+          sed -i 's/^OIDC_ENABLED=.*/OIDC_ENABLED=true/' deploy/compose/.env
+          grep -qx 'OIDC_ENABLED=true' deploy/compose/.env
+          grep -qx 'OIDC_BUNDLED_IDP=true' deploy/compose/.env
+      - name: make up-prod
+        run: make up-prod
+      - name: make smoke (Per-User OIDC Auth Mode)
+        run: make smoke
+      # `make test-extended-api` is not run here: the integration suite targets
+      # the Dev Profile. It needs the Extended API and Ditto on host ports (the
+      # Production Profile publishes neither) and sends no Bearer token, which
+      # every /api/* route except connections requires in this mode. The
+      # compose e2e job runs it; make smoke covers the OIDC behaviour here.
+      - name: Run two-user browser E2E and capture screenshots
+        run: |
+          (cd tests/e2e && npm ci --no-audit --no-fund && npx playwright-core install chromium)
+          make e2e-ui
+      # The upgrade path in both directions: the same stack and data, only the
+      # Auth Mode changes. Compose recreates some services and not others.
+      - name: Switch the running stack to Shared-Credential Auth Mode and smoke it
+        run: |
+          sed -i 's/^OIDC_ENABLED=.*/OIDC_ENABLED=false/' deploy/compose/.env
+          make up-prod
+          make smoke
+      - name: Upload Grafana OIDC E2E screenshots
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: grafana-oidc-e2e-screenshots
+          path: tests/e2e/screenshots/
+          if-no-files-found: warn
+      - name: Memory actually used
+        if: always()
+        run: docker stats --no-stream --format 'table {{.Name}}\t{{.MemUsage}}\t{{.CPUPerc}}'
+      - name: Logs on failure
+        if: failure()
+        run: |
+          files=(-f deploy/compose/docker-compose.yml -f deploy/compose/docker-compose.prod.yml
+                 -f deploy/compose/docker-compose.oidc.yml -f deploy/compose/docker-compose.keycloak.yml)
+          docker compose "${files[@]}" ps -a
+          docker compose "${files[@]}" logs --no-color --tail=200
+
   helm-e2e:
     name: helm e2e (kind)
     needs: lint
@@ -226,4 +284,67 @@ jobs:
           for p in $(kubectl -n e2e-ns get pods -o name); do
             echo "=== $p ==="
             kubectl -n e2e-ns logs "$p" --all-containers --tail=100 || true
+          done
+
+  helm-oidc-e2e:
+    name: helm OIDC e2e (kind)
+    needs: lint
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: azure/setup-helm@v5
+      - name: Create ephemeral kind cluster
+        uses: helm/kind-action@v1.15.2
+        with:
+          cluster_name: openegiz75
+          wait: 120s
+      - name: Build and load first-party images into kind
+        run: |
+          docker build --provenance=false -t ghcr.io/openegiz-io/extended-api:ci services/extended-api
+          docker build --provenance=false -t ghcr.io/openegiz-io/grafana-plugins:ci -f packaging/grafana-plugins/Dockerfile .
+          kind load docker-image --name openegiz75 ghcr.io/openegiz-io/extended-api:ci
+          kind load docker-image --name openegiz75 ghcr.io/openegiz-io/grafana-plugins:ci
+      - name: Install Production Profile with the Reference IdP and an existing Secret
+        run: |
+          NS="oidc-e2e"
+          REL="e2e-rel"
+          kubectl create namespace "$NS"
+          kubectl -n "$NS" create secret generic e2e-creds \
+            --from-literal=ditto-password=ci-ditto-pass \
+            --from-literal=ditto-devops-password=ci-devops-pass \
+            --from-literal=grafana-admin-password=ci-grafana-pass \
+            --from-literal=timescaledb-password=ci-timescale-pass \
+            --from-literal=telemetry-writer-password=ci-writer-pass \
+            --from-literal=telemetry-reader-password=ci-reader-pass \
+            --from-literal=mqtt-username=openegiz \
+            --from-literal=mqtt-password=ci-mqtt-pass \
+            --from-literal=oidc-client-secret=ci-oidc-client-secret \
+            --from-literal=keycloak-admin-password=ci-keycloak-admin-pass \
+            --from-literal=oidc-admin-user-password=ci-oe-admin-pass \
+            --from-literal=oidc-alice-password=ci-alice-pass \
+            --from-literal=oidc-bob-password=ci-bob-pass
+          helm upgrade --install "$REL" charts/openegiz -n "$NS" \
+            -f charts/openegiz/values-prod.yaml \
+            --set ingress.enabled=false \
+            --set credentials.existingSecret=e2e-creds \
+            --set oidc.enabled=true,oidc.keycloak.enabled=true,oidc.dittoProtocol=http \
+            --set oidc.existingSecret=e2e-creds \
+            --set extendedApi.image.tag=ci \
+            --set grafana.pluginsImage.tag=ci \
+            --set mongodb.persistence.size=1Gi \
+            --set timescaledb.persistence.size=1Gi \
+            --set grafana.persistence.size=1Gi \
+            --set sceneServer.persistence.size=1Gi \
+            --wait --timeout=12m
+      - name: Run the OIDC Policy smoke test
+        run: OIDC=1 RELEASE_NAME=e2e-rel NAMESPACE=oidc-e2e SECRET_NAME=e2e-creds bash scripts/helm-smoke.sh
+      - name: Diagnostics on failure
+        if: failure()
+        run: |
+          kubectl -n oidc-e2e get pods,pvc,svc,jobs -o wide || true
+          kubectl -n oidc-e2e describe pods || true
+          for p in $(kubectl -n oidc-e2e get pods -o name); do
+            echo "=== $p ==="
+            kubectl -n oidc-e2e logs "$p" --all-containers --tail=100 || true
           done

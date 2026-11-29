@@ -1,0 +1,103 @@
+{
+    "policyId": "openegiz.lines:line-2",
+    "entries": {
+        "ADMINS": {
+            "subjects": {
+                "oidc:group:openegiz-admins": {
+                    "type": "IdP group openegiz-admins"
+                }
+            },
+            "resources": {
+                "policy:/": {
+                    "grant": [
+                        "READ",
+                        "WRITE"
+                    ],
+                    "revoke": []
+                },
+                "thing:/": {
+                    "grant": [
+                        "READ",
+                        "WRITE"
+                    ],
+                    "revoke": []
+                },
+                "message:/": {
+                    "grant": [
+                        "READ",
+                        "WRITE"
+                    ],
+                    "revoke": []
+                }
+            }
+        },
+        "ENGINEERS": {
+            "subjects": {
+                "oidc:group:line-2-engineers": {
+                    "type": "IdP group line-2-engineers"
+                }
+            },
+            "resources": {
+                "thing:/": {
+                    "grant": [
+                        "READ",
+                        "WRITE"
+                    ],
+                    "revoke": []
+                },
+                "message:/": {
+                    "grant": [
+                        "READ",
+                        "WRITE"
+                    ],
+                    "revoke": []
+                }
+            }
+        },
+        "OPERATORS": {
+            "subjects": {
+                "oidc:group:line-2-operators": {
+                    "type": "IdP group line-2-operators"
+                }
+            },
+            "resources": {
+                "thing:/": {
+                    "grant": [
+                        "READ"
+                    ],
+                    "revoke": []
+                }
+            }
+        },
+        "SERVICE": {
+            "subjects": {
+                "nginx:ditto": {
+                    "type": "Ditto service user authenticated via nginx"
+                }
+            },
+            "resources": {
+                "policy:/": {
+                    "grant": [
+                        "READ",
+                        "WRITE"
+                    ],
+                    "revoke": []
+                },
+                "thing:/": {
+                    "grant": [
+                        "READ",
+                        "WRITE"
+                    ],
+                    "revoke": []
+                },
+                "message:/": {
+                    "grant": [
+                        "READ",
+                        "WRITE"
+                    ],
+                    "revoke": []
+                }
+            }
+        }
+    }
+}

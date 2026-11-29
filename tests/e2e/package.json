@@ -4,7 +4,8 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "e2e": "node grafana-e2e.mjs"
+    "e2e": "node grafana-e2e.mjs",
+    "e2e:oidc": "node grafana-oidc-e2e.mjs"
   },
   "dependencies": {
     "mqtt": "^5.14.1",

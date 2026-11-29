@@ -13,6 +13,9 @@
  * After 3 consecutive errors without a successful open we fall back to polling
  * every `pollMs` (status 'polling'), retrying SSE once every `sseRetryMs`. Auth
  * failures (401/403) stop the subscription and report 'offline'.
+ *
+ * When `sseUrl` returns null (Per-User OIDC Auth Mode: the identity proxy
+ * buffers responses, so it cannot carry a stream) we poll from the start.
  */
 import { getTwinService } from 'services/TwinsService';
 import { getDittoSseUrl } from 'services/FetchService';
@@ -47,7 +50,7 @@ export interface TwinLiveDeps {
     setInterval: (fn: () => void, ms: number) => any;
     clearInterval: (id: any) => void;
   };
-  sseUrl?: (thingId: string) => string;
+  sseUrl?: (thingId: string) => string | null;
   debounceMs?: number;
   reconnectMs?: number;
   pollMs?: number;
@@ -246,10 +249,15 @@ export function subscribeTwinChanges(thingId: string, options: TwinLiveOptions, 
     if (cancelled) {
       return;
     }
+    const url = sseUrl(thingId);
+    if (url === null) {
+      startPolling();
+      return;
+    }
     // Callbacks of a replaced or closed stream are ignored.
     let source: EventSourceLike | null = null;
     const isCurrent = () => !cancelled && source !== null && stream === source;
-    source = createEventSource(sseUrl(thingId), {
+    source = createEventSource(url, {
       onOpen: () => isCurrent() && handleOpen(),
       onMessage: (event) => isCurrent() && handleMessage(event),
       onError: () => isCurrent() && handleError(),

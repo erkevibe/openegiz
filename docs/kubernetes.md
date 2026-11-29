@@ -51,6 +51,46 @@ helm upgrade --install plant "$chart" --version "$version" \
 
 Grafana uses its own hostname, Ditto serves `/api/2` and `/ws/2` on its hostname, and the 3D Scene server serves `/build/<filename>` on its hostname. For an internal deployment without an Ingress controller, use the same Production values with `--set ingress.enabled=false` and forward the required ports. MQTT stays on a separate ClusterIP Service. For an external MQTT client, provide a dedicated TLS gateway or private network access.
 
+## Per-User OIDC Auth Mode
+
+Enable OIDC with the Production Profile. Put the Grafana OAuth client secret
+in the release namespace under the key `oidc-client-secret`. Set
+`oidc.existingSecret` to that Secret's name. You can use the same Secret as
+`credentials.existingSecret`.
+
+Add these values to the Production Profile install command:
+
+```bash
+--set oidc.enabled=true \
+--set oidc.issuer=https://idp.example.com/realms/openegiz \
+--set oidc.clientId=openegiz-grafana \
+--set oidc.audience=openegiz-grafana \
+--set oidc.existingSecret=plant-oidc
+```
+
+Register the Grafana callback at `/login/generic_oauth` on its public URL. The
+chart derives this URL from the Grafana Ingress or takes `grafana.rootUrl` when
+set. Configure `oidc.authUrl`, `oidc.tokenUrl`, and `oidc.apiUrl` for providers
+that use endpoints other than Keycloak's. The Extended API requires the
+configured audience in the access token. Ditto uses the token's `groups`
+claim in its Policy subjects. The default Policies use the group names in
+[ADR-0010](adr/0010-per-user-oidc-and-ditto-policy-enforcement.md).
+
+For local testing and CI, set `oidc.keycloak.enabled=true` and
+`oidc.dittoProtocol=http`. The issuer defaults to the Keycloak Service URL
+inside the cluster. Also add `keycloak-admin-password`,
+`oidc-admin-user-password`, `oidc-alice-password`, and `oidc-bob-password` to
+the OIDC Secret. Keycloak imports its realm into an ephemeral database when
+the pod starts. For browser access via Ingress, set `ingress.hosts.keycloak`
+and `oidc.keycloak.publicUrl` to the corresponding public HTTPS URL, use
+`oidc.dittoProtocol=https`, and provide a certificate for that host. The same
+issuer URL must be reachable by browsers and workloads in the cluster.
+
+Run the Reference IdP Policy smoke test after installation with
+`OIDC=1 RELEASE_NAME=plant NAMESPACE=twins bash scripts/helm-smoke.sh`. It
+requires `jq`, read access to the OIDC Secret, and permission to exec into
+the gateway pod.
+
 ## Verify and operate
 
 ```bash

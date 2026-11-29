@@ -32,6 +32,10 @@ x-ditto-service: &ditto-service
 # values: without it the HTTP Authorization header (the caller's Basic
 # credentials) is copied into every twin event published on anonymous MQTT.
 #
+# Ditto's gateway.conf trusts Google as a token issuer by default. OpenEgiz
+# never uses it, so the last property points it at an unresolvable host:
+# Google-signed Bearer tokens then fail with jwt.issuer.notsupported.
+#
 # Changes from upstream docker, for busy hosts (seen on an 8 vCPU VM: every
 # JVM frozen for 16 s at once):
 # - The split brain resolver stays on (Ditto's default, keep-majority) and is
@@ -78,6 +82,7 @@ x-ditto-java-options: &ditto-java-options >-
   -Dditto.protocol.blocklist.14=via -Dditto.protocol.blocklist.15=sec-ch-ua
   -Dditto.protocol.blocklist.16=sec-ch-ua-mobile -Dditto.protocol.blocklist.17=sec-ch-ua-platform
   -Dditto.protocol.blocklist.18=sec-fetch-dest -Dditto.protocol.blocklist.19=user-agent
+  -Dditto.gateway.authentication.oauth.openid-connect-issuers.google.issuer=disabled.invalid
 
 services:
   # ---------------------------------------------------------------- storage

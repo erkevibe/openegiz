@@ -10,6 +10,19 @@ compose_resolve_profile() {
   fi
 }
 
+# Source the .env file ($1). OIDC_ENABLED and OIDC_BUNDLED_IDP given in the
+# environment win over the file, as they do for make and docker compose:
+# `OIDC_ENABLED=true make up-prod`.
+compose_load_env() {
+  local enabled="${OIDC_ENABLED-}" bundled="${OIDC_BUNDLED_IDP-}"
+  set -a
+  # shellcheck disable=SC1090
+  . "$1"
+  set +a
+  [ -z "$enabled" ] || export OIDC_ENABLED="$enabled"
+  [ -z "$bundled" ] || export OIDC_BUNDLED_IDP="$bundled"
+}
+
 compose_build_args() {
   COMPOSE=(docker compose -f "$ROOT/deploy/compose/docker-compose.yml")
   if [ -n "${OPENEGIZ_RELEASE:-}" ]; then
@@ -19,6 +32,12 @@ compose_build_args() {
     COMPOSE+=(-f "$ROOT/deploy/compose/docker-compose.prod.yml")
     if [ "${MQTTS_ENABLED:-false}" = "true" ]; then
       COMPOSE+=(-f "$ROOT/deploy/compose/docker-compose.mqtts.yml")
+    fi
+    if [ "${OIDC_ENABLED:-false}" = "true" ]; then
+      COMPOSE+=(-f "$ROOT/deploy/compose/docker-compose.oidc.yml")
+      if [ "${OIDC_BUNDLED_IDP:-true}" = "true" ]; then
+        COMPOSE+=(-f "$ROOT/deploy/compose/docker-compose.keycloak.yml")
+      fi
     fi
   fi
 }

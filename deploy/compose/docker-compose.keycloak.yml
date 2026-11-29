@@ -1,0 +1,71 @@
+# OpenEgiz — bundled Reference IdP for Per-User OIDC Auth Mode (ADR-0010).
+#
+# Added on top of docker-compose.oidc.yml when OIDC_BUNDLED_IDP=true. Plain HTTP
+# on loopback: for local Production Profile testing and CI only. Shared
+# deployments set OIDC_BUNDLED_IDP=false and use an external HTTPS issuer.
+#
+# The realm is imported on the first start only. Later changes to the OIDC
+# secrets, passwords, OPENEGIZ_DOMAIN or HTTPS_PORT in .env do not reach a realm
+# that already exists in the keycloak-data volume.
+
+services:
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.8.2
+    restart: unless-stopped
+    mem_limit: 768m
+    command: ["start", "--import-realm"]
+    environment:
+      KC_HTTP_ENABLED: "true"
+      # Same port inside and outside, so one issuer URL works from both sides.
+      KC_HTTP_PORT: ${KEYCLOAK_PORT:-8180}
+      KC_HOSTNAME: http://keycloak.localhost:${KEYCLOAK_PORT:-8180}
+      KC_DB: dev-file
+      KC_HEALTH_ENABLED: "true"
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:?run make up-prod to generate .env}
+      # Substituted into the ${...} placeholders of openegiz-realm.json.
+      OPENEGIZ_DOMAIN: ${OPENEGIZ_DOMAIN:-localhost}
+      HTTPS_PORT: ${HTTPS_PORT:-443}
+      OIDC_CLIENT_ID: ${OIDC_CLIENT_ID:?run make up-prod to generate .env}
+      OIDC_CLIENT_SECRET: ${OIDC_CLIENT_SECRET:?run make up-prod to generate .env}
+      OIDC_AUDIENCE: ${OIDC_AUDIENCE:?run make up-prod to generate .env}
+      OIDC_ADMIN_USER_PASSWORD: ${OIDC_ADMIN_USER_PASSWORD:?run make up-prod to generate .env}
+      OIDC_ALICE_PASSWORD: ${OIDC_ALICE_PASSWORD:?run make up-prod to generate .env}
+      OIDC_BOB_PASSWORD: ${OIDC_BOB_PASSWORD:?run make up-prod to generate .env}
+    ports:
+      - "${KEYCLOAK_BIND:-127.0.0.1}:${KEYCLOAK_PORT:-8180}:${KEYCLOAK_PORT:-8180}"
+    volumes:
+      - ./keycloak/openegiz-realm.json:/opt/keycloak/data/import/openegiz-realm.json:ro
+      - keycloak-data:/opt/keycloak/data
+    networks:
+      default:
+        # Browsers resolve *.localhost to loopback; containers resolve it here.
+        aliases:
+          - keycloak.localhost
+    # The image has no curl or wget; bash reads the management port directly.
+    healthcheck:
+      test:
+        - CMD
+        - bash
+        - -c
+        - >-
+          exec 3<>/dev/tcp/127.0.0.1/9000 &&
+          printf 'GET /health/ready HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n' >&3 &&
+          head -n 1 <&3 | grep -q ' 200'
+      interval: 10s
+      timeout: 10s
+      retries: 12
+      start_period: 240s
+
+  # Ditto fetches discovery and keys over plain HTTP from the Reference IdP.
+  gateway:
+    environment:
+      OAUTH_PROTOCOL: ${OIDC_DITTO_PROTOCOL:-http}
+
+  grafana:
+    depends_on:
+      keycloak:
+        condition: service_healthy
+
+volumes:
+  keycloak-data:

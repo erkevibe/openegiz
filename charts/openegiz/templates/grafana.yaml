@@ -3,7 +3,7 @@
 {{- $extendedUrl := printf "http://%s:%v" (include "openegiz.extendedApi.fullname" .) .Values.extendedApi.service.port -}}
 {{- $grafanaIni := `[plugins]
 plugin_admin_enabled = true
-allow_loading_unsigned_plugins = ertis-unity-panel,openegiz-app,openegiz-gltf-panel
+allow_loading_unsigned_plugins = ertis-unity-panel,openegiz-app,openegiz-gltf-panel,openegiz-identity-datasource
 preinstall_disabled = true
 
 [navigation.app_sections]
@@ -42,23 +42,24 @@ datasources:
     secureJsonData:
       password: $TELEMETRY_READER_PASSWORD
 ` $timescaledbUrl .Values.timescaledb.database -}}
-{{- $pluginYaml := printf `apiVersion: 1
-apps:
-  - type: openegiz-app
-    org_id: 1
-    jsonData:
-      dittoURL: %s
-      extendedURL: %s
-      dittoUsername: ditto
-      dittoDevopsUsername: devops
-      mqttPublicPort: %v
-      mqttAuthRequired: %t
-    secureJsonData:
-      dittoPassword: $DITTO_PASSWORD
-      dittoBasicAuth: $DITTO_BASIC_AUTH
-      dittoDevopsPassword: $DITTO_DEVOPS_PASSWORD
-      dittoDevopsBasicAuth: $DITTO_DEVOPS_BASIC_AUTH
-` $dittoUrl $extendedUrl .Values.mosquitto.service.port (not .Values.mosquitto.allowAnonymous) -}}
+{{- $oidc := .Values.oidc -}}
+{{- $appData := dict "dittoURL" $dittoUrl "extendedURL" $extendedUrl "dittoUsername" "ditto" "dittoDevopsUsername" "devops" "mqttPublicPort" .Values.mosquitto.service.port "mqttAuthRequired" (not .Values.mosquitto.allowAnonymous) -}}
+{{- $appSecrets := dict "dittoPassword" "$DITTO_PASSWORD" "dittoBasicAuth" "$DITTO_BASIC_AUTH" "dittoDevopsPassword" "$DITTO_DEVOPS_PASSWORD" "dittoDevopsBasicAuth" "$DITTO_DEVOPS_BASIC_AUTH" -}}
+{{- /* Shared-Credential Auth Mode deletes an Identity Proxy left over from an
+earlier OIDC install, so its stored devops password does not linger. */ -}}
+{{- $identityYaml := toYaml (dict "apiVersion" 1 "deleteDatasources" (list (dict "name" "OpenEgiz Identity Proxy" "orgId" 1))) -}}
+{{- if $oidc.enabled -}}
+  {{- $_ := set $appData "authMode" "oidc" -}}
+  {{- $_ := set $appData "identityDatasourceUid" "openegiz-identity" -}}
+  {{- range $key, $_ := $appSecrets -}}
+    {{- $_ := set $appSecrets $key "" -}}
+  {{- end -}}
+  {{- $identityData := dict "dittoURL" $dittoUrl "extendedURL" $extendedUrl "dittoDevopsUsername" "devops" "forwardToken" "access" "oauthPassThru" true "groupsClaim" $oidc.groupsClaim "adminGroups" $oidc.adminGroups -}}
+  {{- $identity := dict "name" "OpenEgiz Identity Proxy" "uid" "openegiz-identity" "type" "openegiz-identity-datasource" "access" "proxy" "editable" false "jsonData" $identityData "secureJsonData" (dict "dittoDevopsPassword" "$DITTO_DEVOPS_PASSWORD") -}}
+  {{- $identityYaml = toYaml (dict "apiVersion" 1 "datasources" (list $identity)) -}}
+{{- end -}}
+{{- $app := dict "type" "openegiz-app" "org_id" 1 "jsonData" $appData "secureJsonData" $appSecrets -}}
+{{- $pluginYaml := toYaml (dict "apiVersion" 1 "apps" (list $app)) -}}
 {{- $gltfDashboard := .Files.Get "dashboards/3d-scene-gltf.json" }}
 {{- $dashboardsYaml := `apiVersion: 1
 providers:
@@ -83,6 +84,8 @@ data:
     {{- $datasourceYaml | nindent 4 }}
   plugin-openegiz-app.yaml: |
     {{- $pluginYaml | nindent 4 }}
+  datasource-identity.yaml: |
+    {{- $identityYaml | nindent 4 }}
   3d-scene-gltf.json: |
     {{- $gltfDashboard | nindent 4 }}
   dashboards.yaml: |
@@ -121,7 +124,7 @@ spec:
       labels:
         {{- include "openegiz.componentLabels" (dict "context" . "component" "grafana") | nindent 8 }}
       annotations:
-        checksum/config: {{ printf "%s%s%s%s%s" $grafanaIni $datasourceYaml $pluginYaml $dashboardsYaml $gltfDashboard | sha256sum }}
+        checksum/config: {{ printf "%s%s%s%s%s%s" $grafanaIni $datasourceYaml $pluginYaml $dashboardsYaml $identityYaml $gltfDashboard | sha256sum }}
     spec:
       {{- with .Values.global.imagePullSecrets }}
       imagePullSecrets:
@@ -143,6 +146,7 @@ spec:
         - name: grafana
           image: "{{ .Values.grafana.image.repository }}:{{ .Values.grafana.image.tag }}"
           imagePullPolicy: {{ .Values.grafana.image.pullPolicy }}
+          {{- if not $oidc.enabled }}
           command:
             - /bin/sh
             - -ec
@@ -150,6 +154,7 @@ spec:
               export DITTO_BASIC_AUTH="$(printf 'ditto:%s' "$DITTO_PASSWORD" | base64 | tr -d '\n')"
               export DITTO_DEVOPS_BASIC_AUTH="$(printf 'devops:%s' "$DITTO_DEVOPS_PASSWORD" | base64 | tr -d '\n')"
               exec /run.sh
+          {{- end }}
           env:
             - name: GF_SECURITY_ADMIN_USER
               value: admin
@@ -165,11 +170,52 @@ spec:
                 secretKeyRef:
                   name: {{ include "openegiz.secretName" . }}
                   key: telemetry-reader-password
+            {{- if $oidc.enabled }}
+            {{- $endpoint := printf "%s/protocol/openid-connect" (include "openegiz.oidc.issuer" . | trimSuffix "/") }}
+            {{- $roleChecks := list }}
+            {{- range $role, $groups := dict "Admin" $oidc.adminGroups "Editor" $oidc.editorGroups }}
+              {{- range $group := $groups }}
+                {{- /* Exact match: claim[*] is null for a scalar, so JMESPath's substring contains() never runs on a string; a scalar claim is compared with ==. */}}
+                {{- $claim := $oidc.groupsClaim | toJson }}
+                {{- $value := $group | toJson | replace "`" "\\`" }}
+                {{- $roleChecks = append $roleChecks (printf "(contains(not_null(%s[*], `[]`), `%s`) || %s == `%s`) && '%s'" $claim $value $claim $value $role) }}
+              {{- end }}
+            {{- end }}
+            - name: GF_SERVER_ROOT_URL
+              value: {{ printf "%s/" (include "openegiz.grafana.rootUrl" .) | quote }}
+            - name: GF_AUTH_GENERIC_OAUTH_CLIENT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "openegiz.oidc.secretName" . }}
+                  key: oidc-client-secret
+            {{- range $name, $value := dict
+              "ENABLED" "true"
+              "NAME" "OpenEgiz SSO"
+              "CLIENT_ID" $oidc.clientId
+              "SCOPES" $oidc.scopes
+              "AUTH_URL" (default (printf "%s/auth" $endpoint) $oidc.authUrl)
+              "TOKEN_URL" (default (printf "%s/token" $endpoint) $oidc.tokenUrl)
+              "API_URL" (default (printf "%s/userinfo" $endpoint) $oidc.apiUrl)
+              "USE_PKCE" "true"
+              "USE_REFRESH_TOKEN" "true"
+              "ROLE_ATTRIBUTE_PATH" (append $roleChecks "'Viewer'" | join " || ")
+              "ROLE_ATTRIBUTE_STRICT" "false"
+              "ALLOW_ASSIGN_GRAFANA_ADMIN" "false"
+              "GROUPS_ATTRIBUTE_PATH" ($oidc.groupsClaim | toJson)
+              "LOGIN_ATTRIBUTE_PATH" "preferred_username"
+              "EMAIL_ATTRIBUTE_PATH" "email" }}
+            - name: GF_AUTH_GENERIC_OAUTH_{{ $name }}
+              value: {{ $value | quote }}
+            {{- end }}
+            - name: GF_AUTH_OAUTH_ALLOW_INSECURE_EMAIL_LOOKUP
+              value: "false"
+            {{- else }}
             - name: DITTO_PASSWORD
               valueFrom:
                 secretKeyRef:
                   name: {{ include "openegiz.secretName" . }}
                   key: ditto-password
+            {{- end }}
             - name: DITTO_DEVOPS_PASSWORD
               valueFrom:
                 secretKeyRef:
@@ -193,6 +239,10 @@ spec:
             - name: config
               mountPath: /etc/grafana/provisioning/datasources/telemetry.yaml
               subPath: datasource-telemetry.yaml
+              readOnly: true
+            - name: config
+              mountPath: /etc/grafana/provisioning/datasources/identity.yaml
+              subPath: datasource-identity.yaml
               readOnly: true
             - name: config
               mountPath: /etc/grafana/provisioning/plugins/openegiz-app.yaml

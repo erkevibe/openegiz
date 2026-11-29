@@ -24,9 +24,10 @@ const NAV_ITEMS: NavItem[] = [
 
 interface AppHeaderProps {
   basePath: string;
+  canManageConnections: boolean;
 }
 
-export const AppHeader = ({ basePath }: AppHeaderProps) => {
+export const AppHeader = ({ basePath, canManageConnections }: AppHeaderProps) => {
   const styles = useStyles2(getStyles);
   const theme = useTheme2();
   const location = useLocation();
@@ -45,6 +46,8 @@ export const AppHeader = ({ basePath }: AppHeaderProps) => {
     setActiveTabId(foundTab ? foundTab.id : 'twins');
   }, [location.pathname, basePath]);
 
+  const navItems = canManageConnections ? NAV_ITEMS : NAV_ITEMS.filter(({ id }) => id !== 'connections');
+
   const onNavigate = (tabId: string) => {
     navigate(`${basePath}/${tabId}`);
   };
@@ -57,7 +60,7 @@ export const AppHeader = ({ basePath }: AppHeaderProps) => {
 
       <div className={styles.navSection}>
         <TabsBar className={styles.tabsBar} hideBorder={true}>
-          {NAV_ITEMS.map((item) => (
+          {navItems.map((item) => (
             <Tab
               key={item.id}
               label={item.label()}

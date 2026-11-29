@@ -1,0 +1,77 @@
+# OpenEgiz — Per-User OIDC Auth Mode overlay (ADR-0010).
+#
+# Layered on docker-compose.yml + docker-compose.prod.yml; `make up-prod` adds it
+# when OIDC_ENABLED=true (in .env or the environment). It works with any OIDC
+# issuer; docker-compose.keycloak.yml adds the bundled Reference IdP.
+
+services:
+  gateway:
+    environment:
+      OIDC_ISSUER: ${OIDC_ISSUER:?set OIDC_ISSUER in deploy/compose/.env}
+    # The image's own CMD is `sh -c 'exec java $JVM_CMD_ARGS_ENV $MAIN_CLASS_ENV'`.
+    # It is restated here, instead of in JAVA_TOOL_OPTIONS, so that the container
+    # shell can quote the subject templates and strip the scheme from the issuer
+    # (Ditto wants it without one). OAUTH_PROTOCOL stays at Ditto's `https`.
+    # The built-in `google` issuer is pointed at a name that never resolves, so
+    # Google-issued tokens are not accepted.
+    command:
+      - sh
+      - -c
+      - >-
+        exec java $${JVM_CMD_ARGS_ENV}
+        "-Dditto.gateway.authentication.oauth.openid-connect-issuers.oidc.issuer=$${OIDC_ISSUER#*://}"
+        '-Dditto.gateway.authentication.oauth.openid-connect-issuers.oidc.auth-subjects.0=user:{{ jwt:sub }}'
+        '-Dditto.gateway.authentication.oauth.openid-connect-issuers.oidc.auth-subjects.1=group:{{ jwt:groups }}'
+        -Dditto.gateway.authentication.oauth.openid-connect-issuers.google.issuer=disabled.invalid
+        $${MAIN_CLASS_ENV}
+
+  init:
+    environment:
+      OIDC_ENABLED: "true"
+
+  extended-api:
+    environment:
+      OIDC_ENABLED: "true"
+      OIDC_ISSUER: ${OIDC_ISSUER:?set OIDC_ISSUER in deploy/compose/.env}
+      OIDC_AUDIENCE: ${OIDC_AUDIENCE:?set OIDC_AUDIENCE in deploy/compose/.env}
+      # The Extended API calls Ditto with the caller's token and never holds the
+      # shared `ditto` credential. It keeps the devops one for Connections.
+      DITTO_PASSWORD_API: ""
+
+  grafana:
+    environment:
+      # No shared Ditto credential: the app plugin's legacy proxy routes have
+      # nothing to attach. DITTO_DEVOPS_PASSWORD stays for the Identity Proxy.
+      DITTO_PASSWORD: ""
+      DITTO_BASIC_AUTH: ""
+      DITTO_DEVOPS_BASIC_AUTH: ""
+      # Grafana builds the OAuth redirect_uri from its root URL, so the port must
+      # be part of it. ":443" is registered with the Reference IdP as well.
+      GF_SERVER_ROOT_URL: ${GRAFANA_ROOT_URL:-https://%(domain)s:${HTTPS_PORT:-443}/}
+      GF_AUTH_GENERIC_OAUTH_ENABLED: "true"
+      GF_AUTH_GENERIC_OAUTH_NAME: OpenEgiz SSO
+      GF_AUTH_GENERIC_OAUTH_CLIENT_ID: ${OIDC_CLIENT_ID:?set OIDC_CLIENT_ID in deploy/compose/.env}
+      GF_AUTH_GENERIC_OAUTH_CLIENT_SECRET: ${OIDC_CLIENT_SECRET:?set OIDC_CLIENT_SECRET in deploy/compose/.env}
+      GF_AUTH_GENERIC_OAUTH_SCOPES: ${OIDC_SCOPES:-openid profile email groups}
+      GF_AUTH_GENERIC_OAUTH_AUTH_URL: ${OIDC_AUTH_URL:?set OIDC_AUTH_URL in deploy/compose/.env}
+      GF_AUTH_GENERIC_OAUTH_TOKEN_URL: ${OIDC_TOKEN_URL:?set OIDC_TOKEN_URL in deploy/compose/.env}
+      GF_AUTH_GENERIC_OAUTH_API_URL: ${OIDC_API_URL:?set OIDC_API_URL in deploy/compose/.env}
+      GF_AUTH_GENERIC_OAUTH_USE_PKCE: "true"
+      GF_AUTH_GENERIC_OAUTH_USE_REFRESH_TOKEN: "true"
+      # Exact group match: groups[*] is null for a scalar claim, so JMESPath's
+      # substring contains() never runs on a string (openegiz-admins-readonly
+      # must not become Admin); a scalar claim is compared with ==.
+      GF_AUTH_GENERIC_OAUTH_ROLE_ATTRIBUTE_PATH: >-
+        (contains(not_null(groups[*], `[]`), 'openegiz-admins') || groups == 'openegiz-admins') && 'Admin' ||
+        (contains(not_null(groups[*], `[]`), 'openegiz-editors') || groups == 'openegiz-editors') && 'Editor' || 'Viewer'
+      GF_AUTH_GENERIC_OAUTH_ROLE_ATTRIBUTE_STRICT: "false"
+      GF_AUTH_GENERIC_OAUTH_ALLOW_ASSIGN_GRAFANA_ADMIN: "false"
+      GF_AUTH_GENERIC_OAUTH_GROUPS_ATTRIBUTE_PATH: groups
+      GF_AUTH_GENERIC_OAUTH_LOGIN_ATTRIBUTE_PATH: preferred_username
+      GF_AUTH_GENERIC_OAUTH_EMAIL_ATTRIBUTE_PATH: email
+      GF_AUTH_OAUTH_ALLOW_INSECURE_EMAIL_LOOKUP: "false"
+    # The base file mounts the provisioning directory read-only, so these can
+    # only replace files that already exist there.
+    volumes:
+      - ./grafana/provisioning-oidc/openegiz-app.yaml:/etc/grafana/provisioning/plugins/openegiz-app.yaml:ro
+      - ./grafana/provisioning-oidc/openegiz-identity.yaml:/etc/grafana/provisioning/datasources/openegiz-identity.yaml:ro

@@ -6,8 +6,7 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 . "$ROOT/scripts/compose-lib.sh"
 
 compose_resolve_profile "${1:-}"
-# shellcheck disable=SC1091
-set -a; . "$ROOT/deploy/compose/.env"; set +a
+compose_load_env "$ROOT/deploy/compose/.env"
 
 if [ "$PROFILE" = "prod" ]; then
   compose_prod_base_url
@@ -23,6 +22,17 @@ OpenEgiz Production Profile is up (TLS: ${CADDY_TLS:-internal}).
 TXT
   if [ "${MQTTS_ENABLED:-false}" = "true" ]; then
     printf '  MQTTS          ssl://%s:%s  %s / %s\n' "$DOMAIN" "${MQTTS_PORT:-8883}" "$MQTT_USERNAME" "$MQTT_PASSWORD"
+  fi
+  if [ "${OIDC_ENABLED:-false}" = "true" ]; then
+    printf '\n  Per-User OIDC  sign in to Grafana with "OpenEgiz SSO", issuer %s\n' "$OIDC_ISSUER"
+    if [ "${OIDC_BUNDLED_IDP:-true}" = "true" ]; then
+      printf '  Keycloak       http://keycloak.localhost:%s     admin (KEYCLOAK_ADMIN_PASSWORD in deploy/compose/.env)\n' "${KEYCLOAK_PORT:-8180}"
+      cat <<'TXT'
+  Users          oe-admin, alice, bob           (OIDC_ADMIN_USER_PASSWORD, OIDC_ALICE_PASSWORD,
+                                                 OIDC_BOB_PASSWORD in deploy/compose/.env)
+TXT
+    fi
+    echo "  The local Grafana admin is for break-glass administration only: it sees no Twins."
   fi
   cat <<TXT
 

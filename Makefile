@@ -15,6 +15,12 @@ PROD_MARKER   := deploy/compose/.prod
 PROD_COMPOSE  := deploy/compose/docker-compose.prod.yml
 MQTTS_COMPOSE := deploy/compose/docker-compose.mqtts.yml
 MQTTS_ACTIVE  := $(if $(filter true,$(MQTTS_ENABLED)),yes,$(if $(filter false,$(MQTTS_ENABLED)),,$(shell grep -qE '^MQTTS_ENABLED=true$$' deploy/compose/.env 2>/dev/null && echo yes)))
+# Per-User OIDC Auth Mode (ADR-0010): OIDC_ENABLED=true in .env or the
+# environment. The bundled Reference IdP joins unless OIDC_BUNDLED_IDP=false.
+OIDC_COMPOSE     := deploy/compose/docker-compose.oidc.yml
+KEYCLOAK_COMPOSE := deploy/compose/docker-compose.keycloak.yml
+OIDC_ACTIVE      := $(if $(filter true,$(OIDC_ENABLED)),yes,$(if $(filter false,$(OIDC_ENABLED)),,$(shell grep -qE '^OIDC_ENABLED=true$$' deploy/compose/.env 2>/dev/null && echo yes)))
+OIDC_IDP_ACTIVE  := $(if $(OIDC_ACTIVE),$(if $(filter true,$(OIDC_BUNDLED_IDP)),yes,$(if $(filter false,$(OIDC_BUNDLED_IDP)),,$(shell grep -qE '^OIDC_BUNDLED_IDP=false$$' deploy/compose/.env 2>/dev/null || echo yes))))
 # Once `make example-mine` has run, every compose command also loads the mine
 # overlay, so `down` stops its simulator and `up` keeps its Grafana dashboard.
 # `make clean` forgets it.
@@ -23,7 +29,7 @@ MINE_COMPOSE   := examples/mine/compose.yml
 OPCUA_MARKER   := deploy/compose/.example-opcua
 GATEWAY_COMPOSE := deploy/compose/docker-compose.gateway.yml
 OPCUA_COMPOSE  := examples/opcua/compose.yml
-COMPOSE_PROD_BASE   := $(COMPOSE_BASE) -f $(PROD_COMPOSE)$(if $(MQTTS_ACTIVE), -f $(MQTTS_COMPOSE))
+COMPOSE_PROD_BASE   := $(COMPOSE_BASE) -f $(PROD_COMPOSE)$(if $(MQTTS_ACTIVE), -f $(MQTTS_COMPOSE))$(if $(OIDC_ACTIVE), -f $(OIDC_COMPOSE))$(if $(OIDC_IDP_ACTIVE), -f $(KEYCLOAK_COMPOSE))
 COMPOSE_ACTIVE_BASE := $(if $(wildcard $(PROD_MARKER)),$(COMPOSE_PROD_BASE),$(COMPOSE_BASE))
 COMPOSE_EXAMPLES    := $(if $(wildcard $(MINE_MARKER)), -f $(MINE_COMPOSE))$(if $(wildcard $(OPCUA_MARKER)), -f $(GATEWAY_COMPOSE) -f $(OPCUA_COMPOSE))
 COMPOSE_DEV         := $(COMPOSE_BASE)$(COMPOSE_EXAMPLES)
@@ -32,9 +38,9 @@ COMPOSE             := $(if $(wildcard $(PROD_MARKER)),$(COMPOSE_PROD),$(COMPOSE
 
 ## Start the Dev Profile with Docker Compose (first run: generates credentials)
 up:
-	@rm -f $(PROD_MARKER)
 	@bash scripts/compose-env.sh
 	@bash scripts/compose-preflight.sh
+	@rm -f $(PROD_MARKER)
 	$(COMPOSE_DEV) up -d --build --remove-orphans --wait --wait-timeout 900
 	@# `--wait` does not wait for one-shot jobs to finish: a running init counts
 	@# as up. Wait for it to exit, then check how.
@@ -75,6 +81,7 @@ test-extended-api:
 	@bash scripts/test-extended-api-integration.sh
 
 ## Headless browser E2E check of Grafana UI plugin with screenshot capture
+## (in Per-User OIDC Auth Mode: the two-user OIDC suite)
 e2e-ui:
 	@bash scripts/compose-e2e-ui.sh
 
@@ -191,6 +198,8 @@ lint:
 	@# Plugin Bundle integrity verification.
 	command -v node >/dev/null || { echo "ERROR: lint: node is required to check Grafana plugins"; exit 1; }
 	@[ -x plugins/grafana-app/node_modules/.bin/tsc ] || (cd plugins/grafana-app && npm ci --no-audit --no-fund)
+	command -v go >/dev/null || { echo "ERROR: lint: go is required to check the Identity Proxy"; exit 1; }
+	cd plugins/grafana-app && go vet ./... && go test ./...
 	cd plugins/grafana-app && npm run typecheck && npm run lint && npm run i18n:check && npm run test:ci && npm run build
 	@[ -x plugins/gltf-panel/node_modules/.bin/tsc ] || (cd plugins/gltf-panel && npm ci --no-audit --no-fund)
 	cd plugins/gltf-panel && npm run typecheck && npm run lint && npm run i18n:check && npm run test:ci && npm run build
@@ -199,6 +208,8 @@ lint:
 	docker compose -f deploy/compose/docker-compose.yml config -q
 	docker compose -f deploy/compose/docker-compose.yml -f deploy/compose/docker-compose.prod.yml config -q
 	docker compose -f deploy/compose/docker-compose.yml -f deploy/compose/docker-compose.prod.yml -f deploy/compose/docker-compose.mqtts.yml config -q
+	docker compose -f deploy/compose/docker-compose.yml -f deploy/compose/docker-compose.prod.yml -f deploy/compose/docker-compose.oidc.yml config -q
+	docker compose -f deploy/compose/docker-compose.yml -f deploy/compose/docker-compose.prod.yml -f deploy/compose/docker-compose.oidc.yml -f deploy/compose/docker-compose.keycloak.yml config -q
 	python3 scripts/check-compose-profiles.py
 	python3 scripts/test-compose-prod-cli.py
 	python3 -m unittest discover -s sdk/python/tests -v
@@ -208,6 +219,7 @@ lint:
 	@bash scripts/compose-pinned-images.sh deploy/compose/docker-compose.yml
 	@bash scripts/compose-pinned-images.sh deploy/compose/docker-compose.prod.yml
 	@bash scripts/compose-pinned-images.sh deploy/compose/docker-compose.gateway.yml
+	@bash scripts/compose-pinned-images.sh deploy/compose/docker-compose.keycloak.yml
 	@# Extended API (services/extended-api/): TypeScript must compile and its
 	@# stack-independent unit tests (auth middleware) must pass. Needs node/yarn.
 	command -v node >/dev/null || { echo "ERROR: lint: node is required to check services/extended-api"; exit 1; }

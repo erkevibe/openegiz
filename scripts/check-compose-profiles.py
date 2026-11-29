@@ -13,7 +13,13 @@ Validates via `docker compose ... config --format json`:
      - Internal-only services still publish zero host ports.
   4. Production Profile + Example Mine overlay (`examples/mine/compose.yml`):
      - Valid merged config and `mine-simulator` receives MQTT credentials.
+  6. Per-User OIDC overlays (`docker-compose.oidc.yml`, `docker-compose.keycloak.yml`):
+     - Grafana holds no shared Ditto credential; the OIDC app file empties every stored one.
+     - The Extended API gets no `ditto` password; it and MongoDB publish no host ports.
+     - Ditto trusts the configured issuer, not `google`, and keeps https without the Reference IdP.
+     - The Reference IdP binds to loopback unless KEYCLOAK_BIND says otherwise.
   5. Release images: both profiles consume the versioned images without build contexts.
+  7. Ditto nginx follows a recreated gateway to its new address.
 """
 
 import json
@@ -31,6 +37,9 @@ RELEASE_FILE = os.path.join(COMPOSE_DIR, "docker-compose.release.yml")
 GATEWAY_FILE = os.path.join(COMPOSE_DIR, "docker-compose.gateway.yml")
 MINE_FILE = os.path.join(ROOT, "examples", "mine", "compose.yml")
 OPCUA_FILE = os.path.join(ROOT, "examples", "opcua", "compose.yml")
+OIDC_FILE = os.path.join(COMPOSE_DIR, "docker-compose.oidc.yml")
+KEYCLOAK_FILE = os.path.join(COMPOSE_DIR, "docker-compose.keycloak.yml")
+OIDC_APP_PROVISIONING = os.path.join(COMPOSE_DIR, "grafana", "provisioning-oidc", "openegiz-app.yaml")
 
 TEST_ENV = {
     "OPENEGIZ_BIND": "127.0.0.1",
@@ -58,6 +67,22 @@ TEST_ENV = {
     "TELEMETRY_READER_PASSWORD": "test-telemetry-reader-password",
     "MQTT_USERNAME": "openegiz",
     "MQTT_PASSWORD": "test-mqtt-password",
+    # Empty selects the compose default, whatever a local .env says.
+    "KEYCLOAK_BIND": "",
+    "KEYCLOAK_PORT": "8180",
+    "OIDC_ISSUER": "http://keycloak.localhost:8180/realms/openegiz",
+    "OIDC_CLIENT_ID": "openegiz-grafana",
+    "OIDC_CLIENT_SECRET": "test-oidc-client-secret",
+    "OIDC_AUTH_URL": "http://keycloak.localhost:8180/realms/openegiz/protocol/openid-connect/auth",
+    "OIDC_TOKEN_URL": "http://keycloak.localhost:8180/realms/openegiz/protocol/openid-connect/token",
+    "OIDC_API_URL": "http://keycloak.localhost:8180/realms/openegiz/protocol/openid-connect/userinfo",
+    "OIDC_SCOPES": "openid profile email groups",
+    "OIDC_AUDIENCE": "openegiz-grafana",
+    "OIDC_DITTO_PROTOCOL": "http",
+    "KEYCLOAK_ADMIN_PASSWORD": "test-keycloak-password",
+    "OIDC_ADMIN_USER_PASSWORD": "test-oe-admin-password",
+    "OIDC_ALICE_PASSWORD": "test-alice-password",
+    "OIDC_BOB_PASSWORD": "test-bob-password",
 }
 
 PROD_INTERNAL_ONLY_SERVICES = (
@@ -210,6 +235,76 @@ def check_prod_with_opcua_gateway() -> None:
     assert not services["opcua-simulator"].get("ports"), "opcua-simulator must not publish host ports"
 
 
+def check_oidc_common(services: dict) -> None:
+    for name in PROD_INTERNAL_ONLY_SERVICES:
+        ports = services[name].get("ports") or []
+        assert not ports, f"OIDC {name} must not publish host ports, got: {ports}"
+
+    grafana = services["grafana"]
+    env = service_env(grafana)
+    for key in ("DITTO_PASSWORD", "DITTO_BASIC_AUTH", "DITTO_DEVOPS_BASIC_AUTH"):
+        assert env.get(key) == "", f"OIDC Grafana must blank {key}"
+    secrets = (TEST_ENV["DITTO_PASSWORD"], TEST_ENV["DITTO_BASIC_AUTH"], TEST_ENV["DITTO_DEVOPS_BASIC_AUTH"])
+    leaked = [k for k, v in env.items() if any(secret in v for secret in secrets)]
+    assert not leaked, f"OIDC Grafana still holds a Ditto Basic credential in: {leaked}"
+    assert env.get("DITTO_DEVOPS_PASSWORD") == "test-devops-password", "Identity Proxy needs the devops password"
+    assert env.get("GF_AUTH_GENERIC_OAUTH_ENABLED") == "true"
+    assert env.get("GF_AUTH_GENERIC_OAUTH_USE_PKCE") == "true"
+    assert env.get("GF_AUTH_GENERIC_OAUTH_ALLOW_ASSIGN_GRAFANA_ADMIN") == "false"
+    assert env.get("GF_AUTH_OAUTH_ALLOW_INSECURE_EMAIL_LOOKUP") == "false"
+    mounts = {v.get("target"): v.get("source", "") for v in grafana.get("volumes") or []}
+    for target in (
+        "/etc/grafana/provisioning/plugins/openegiz-app.yaml",
+        "/etc/grafana/provisioning/datasources/openegiz-identity.yaml",
+    ):
+        assert "provisioning-oidc" in mounts.get(target, ""), f"OIDC Grafana must mount {target}"
+        placeholder = os.path.join(COMPOSE_DIR, "grafana", target.removeprefix("/etc/grafana/"))
+        assert os.path.isfile(placeholder), f"read-only provisioning needs the base file {placeholder}"
+
+    with open(OIDC_APP_PROVISIONING, encoding="utf-8") as fh:
+        app = fh.read()
+    for key in ("dittoPassword", "dittoBasicAuth", "dittoDevopsPassword", "dittoDevopsBasicAuth"):
+        assert f'      {key}: ""\n' in app, f"OIDC app provisioning must set {key} to an empty string"
+
+    extended = service_env(services["extended-api"])
+    assert extended.get("OIDC_ENABLED") == "true"
+    assert extended.get("OIDC_AUDIENCE") == "openegiz-grafana", "Extended API needs OIDC_AUDIENCE"
+    assert extended.get("DITTO_PASSWORD_API") == "", "Extended API must not hold the shared ditto credential"
+    assert service_env(services["init"]).get("OIDC_ENABLED") == "true"
+
+    command = " ".join(services["gateway"].get("command") or [])
+    for fragment in (
+        "openid-connect-issuers.oidc.issuer=",
+        "oidc.auth-subjects.0=user:{{ jwt:sub }}",
+        "oidc.auth-subjects.1=group:{{ jwt:groups }}",
+        "openid-connect-issuers.google.issuer=disabled.invalid",
+    ):
+        assert fragment in command, f"OIDC gateway command must set {fragment}"
+
+
+def check_oidc_external_issuer() -> None:
+    services = compose_config([BASE_FILE, PROD_FILE, OIDC_FILE])["services"]
+    check_oidc_common(services)
+    assert "keycloak" not in services, "an external issuer must not start the Reference IdP"
+    assert "OAUTH_PROTOCOL" not in service_env(services["gateway"]), (
+        "without the Reference IdP Ditto must keep OAUTH_PROTOCOL=https"
+    )
+
+
+def check_oidc_reference_idp() -> None:
+    services = compose_config([BASE_FILE, PROD_FILE, OIDC_FILE, KEYCLOAK_FILE])["services"]
+    check_oidc_common(services)
+    keycloak = services["keycloak"]
+    ports = keycloak.get("ports") or []
+    assert [(p.get("host_ip"), int(p["published"]), int(p["target"])) for p in ports] == [
+        ("127.0.0.1", 8180, 8180)
+    ], f"Reference IdP must publish only loopback:8180 by default, got: {ports}"
+    aliases = keycloak["networks"]["default"].get("aliases") or []
+    assert "keycloak.localhost" in aliases, "containers must resolve the issuer host to Keycloak"
+    assert service_env(services["gateway"]).get("OAUTH_PROTOCOL") == "http"
+    assert services["grafana"]["depends_on"]["keycloak"]["condition"] == "service_healthy"
+
+
 def check_release_images() -> None:
     for overlays in ([], [PROD_FILE, MQTTS_FILE, MINE_FILE]):
         services = compose_config(
@@ -221,6 +316,16 @@ def check_release_images() -> None:
             assert "build" not in services[name], f"{name} must be pulled or loaded as a release image"
 
 
+def check_ditto_nginx_follows_the_gateway() -> None:
+    """Switching the Auth Mode recreates the gateway but not nginx."""
+    with open(os.path.join(COMPOSE_DIR, "ditto", "nginx.conf"), encoding="utf-8") as conf:
+        directives = [line.strip() for line in conf if not line.strip().startswith("#")]
+    assert any(line.startswith("resolver 127.0.0.11 ") for line in directives), "nginx needs Docker's DNS"
+    servers = [line for line in directives if line.startswith("server gateway:")]
+    assert servers == ["server gateway:8080 resolve;"], f"gateway must be re-resolved: {servers}"
+    assert any(line.startswith("zone ditto-gateway ") for line in directives), "`resolve` needs a shared zone"
+
+
 def main() -> int:
     checks = [
         ("dev profile", check_dev_profile),
@@ -228,7 +333,10 @@ def main() -> int:
         ("production + mqtts overlay", check_prod_mqtts_overlay),
         ("production + example-mine overlay", check_prod_with_example_mine),
         ("production + opcua gateway overlay", check_prod_with_opcua_gateway),
+        ("per-user OIDC + external issuer", check_oidc_external_issuer),
+        ("per-user OIDC + Reference IdP", check_oidc_reference_idp),
         ("release images (dev and production)", check_release_images),
+        ("ditto nginx follows a recreated gateway", check_ditto_nginx_follows_the_gateway),
     ]
     failed = 0
     for label, fn in checks:

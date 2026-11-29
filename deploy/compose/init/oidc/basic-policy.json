@@ -1,0 +1,115 @@
+{
+    "policyId": "default:basic_policy",
+    "entries": {
+        "ADMINS": {
+            "subjects": {
+                "oidc:group:openegiz-admins": {
+                    "type": "IdP group openegiz-admins"
+                }
+            },
+            "resources": {
+                "policy:/": {
+                    "grant": [
+                        "READ",
+                        "WRITE"
+                    ],
+                    "revoke": []
+                },
+                "thing:/": {
+                    "grant": [
+                        "READ",
+                        "WRITE"
+                    ],
+                    "revoke": []
+                },
+                "message:/": {
+                    "grant": [
+                        "READ",
+                        "WRITE"
+                    ],
+                    "revoke": []
+                }
+            }
+        },
+        "EDITORS": {
+            "subjects": {
+                "oidc:group:openegiz-editors": {
+                    "type": "IdP group openegiz-editors"
+                }
+            },
+            "resources": {
+                "thing:/": {
+                    "grant": [
+                        "READ",
+                        "WRITE"
+                    ],
+                    "revoke": []
+                },
+                "message:/": {
+                    "grant": [
+                        "READ",
+                        "WRITE"
+                    ],
+                    "revoke": []
+                },
+                "policy:/": {
+                    "grant": [
+                        "READ"
+                    ],
+                    "revoke": []
+                }
+            }
+        },
+        "VIEWERS": {
+            "subjects": {
+                "oidc:group:openegiz-viewers": {
+                    "type": "IdP group openegiz-viewers"
+                }
+            },
+            "resources": {
+                "thing:/": {
+                    "grant": [
+                        "READ"
+                    ],
+                    "revoke": []
+                }
+            }
+        },
+        "SERVICE": {
+            "subjects": {
+                "nginx:ditto": {
+                    "type": "Ditto service user authenticated via nginx"
+                },
+                "pre-authenticated:kafkaml-connection": {
+                    "type": "Connection to KafkaML"
+                },
+                "pre-authenticated:hono-connection": {
+                    "type": "Connection to Eclipse Hono"
+                }
+            },
+            "resources": {
+                "policy:/": {
+                    "grant": [
+                        "READ",
+                        "WRITE"
+                    ],
+                    "revoke": []
+                },
+                "thing:/": {
+                    "grant": [
+                        "READ",
+                        "WRITE"
+                    ],
+                    "revoke": []
+                },
+                "message:/": {
+                    "grant": [
+                        "READ",
+                        "WRITE"
+                    ],
+                    "revoke": []
+                }
+            }
+        }
+    }
+}

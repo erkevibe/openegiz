@@ -44,11 +44,53 @@ Renders no Kubernetes resources; fails early on invalid values.
   {{- $_ := required "credentials.timescaledbPassword is required (or set credentials.existingSecret)" .Values.credentials.timescaledbPassword -}}
   {{- $_ := required "credentials.telemetryWriterPassword is required (or set credentials.existingSecret)" .Values.credentials.telemetryWriterPassword -}}
   {{- $_ := required "credentials.telemetryReaderPassword is required (or set credentials.existingSecret)" .Values.credentials.telemetryReaderPassword -}}
-  {{- if .Values.extendedApi.auth.enabled -}}
+  {{- if and .Values.extendedApi.auth.enabled (not .Values.oidc.enabled) -}}
     {{- $_ := required "credentials.extendedApiAuthToken is required when extendedApi.auth.enabled=true (or set credentials.existingSecret)" (trim .Values.credentials.extendedApiAuthToken) -}}
   {{- end -}}
   {{- if .Values.mosquitto.auth.enabled -}}
     {{- $_ := required "credentials.mqttUsername is required when mosquitto.auth.enabled=true (or set credentials.existingSecret)" .Values.credentials.mqttUsername -}}
     {{- $_ := required "credentials.mqttPassword is required when mosquitto.auth.enabled=true (or set credentials.existingSecret)" .Values.credentials.mqttPassword -}}
+  {{- end -}}
+{{- end -}}
+
+{{- $oidc := .Values.oidc -}}
+{{- if and $oidc.keycloak.enabled (not $oidc.enabled) -}}
+  {{- fail "oidc.keycloak.enabled requires oidc.enabled=true" -}}
+{{- end -}}
+{{- if $oidc.enabled -}}
+  {{- if ne .Values.profile "production" -}}
+    {{- fail "oidc.enabled requires the Production Profile" -}}
+  {{- end -}}
+  {{- if and (not $oidc.keycloak.enabled) (not (trim $oidc.issuer)) -}}
+    {{- fail "oidc.issuer is required without the Reference IdP" -}}
+  {{- end -}}
+  {{- if not (or (eq $oidc.dittoProtocol "https") (and $oidc.keycloak.enabled (eq $oidc.dittoProtocol "http"))) -}}
+    {{- fail "oidc.dittoProtocol must be https, or http with the Reference IdP" -}}
+  {{- end -}}
+  {{- if not (hasPrefix (printf "%s://" $oidc.dittoProtocol) (include "openegiz.oidc.issuer" .)) -}}
+    {{- fail "oidc.dittoProtocol must match the issuer URL scheme" -}}
+  {{- end -}}
+  {{- if not $oidc.keycloak.enabled -}}
+    {{- range $name, $value := dict "oidc.issuer" $oidc.issuer "oidc.authUrl" $oidc.authUrl "oidc.tokenUrl" $oidc.tokenUrl "oidc.apiUrl" $oidc.apiUrl -}}
+      {{- if and $value (not (hasPrefix "https://" $value)) -}}
+        {{- fail (printf "%s must be an https:// URL without the Reference IdP (it carries client secrets or user tokens)" $name) -}}
+      {{- end -}}
+    {{- end -}}
+  {{- end -}}
+  {{- if not (regexMatch "^[A-Za-z0-9_.-]+$" (toString $oidc.groupsClaim)) -}}
+    {{- fail "oidc.groupsClaim must be a plain claim name ([A-Za-z0-9_.-]+)" -}}
+  {{- end -}}
+  {{- $_ := required "oidc.audience is required" (trim $oidc.audience) -}}
+  {{- if not $oidc.existingSecret -}}
+    {{- $_ := required "oidc.clientSecret is required (or set oidc.existingSecret)" (trim $oidc.clientSecret) -}}
+    {{- if $oidc.keycloak.enabled -}}
+      {{- $_ := required "oidc.keycloak.adminPassword is required (or set oidc.existingSecret)" (trim $oidc.keycloak.adminPassword) -}}
+      {{- $_ := required "oidc.keycloak.adminUserPassword is required (or set oidc.existingSecret)" (trim $oidc.keycloak.adminUserPassword) -}}
+      {{- $_ := required "oidc.keycloak.alicePassword is required (or set oidc.existingSecret)" (trim $oidc.keycloak.alicePassword) -}}
+      {{- $_ := required "oidc.keycloak.bobPassword is required (or set oidc.existingSecret)" (trim $oidc.keycloak.bobPassword) -}}
+    {{- end -}}
+  {{- end -}}
+  {{- if and $oidc.keycloak.enabled .Values.ingress.enabled .Values.ingress.hosts.keycloak (not (or $tls.secretName $tls.keycloakSecretName)) -}}
+    {{- fail "Keycloak Ingress requires ingress.tls.secretName or ingress.tls.keycloakSecretName" -}}
   {{- end -}}
 {{- end -}}

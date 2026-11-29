@@ -15,11 +15,33 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 PROFILE="${OPENEGIZ_PROFILE:-dev}"
 [ "${1:-}" = "--prod" ] && PROFILE="prod"
 
-# shellcheck disable=SC1091
-set -a; . "$ROOT/deploy/compose/.env"; set +a
+compose_load_env "$ROOT/deploy/compose/.env"
 
 die() { printf '\033[31mERROR:\033[0m %s\n' "$1" >&2; exit 1; }
 warn() { printf '\033[33mWARNING:\033[0m %s\n' "$1" >&2; }
+
+if [ "${OIDC_ENABLED:-false}" = "true" ]; then
+  [ "$PROFILE" = "prod" ] || die "Per-User OIDC needs \`make up-prod\` (or set OIDC_ENABLED=false in deploy/compose/.env)."
+  if [ "${OIDC_BUNDLED_IDP:-true}" = "true" ]; then
+    expected="http://keycloak.localhost:${KEYCLOAK_PORT:-8180}/realms/openegiz"
+    [ "${OIDC_ISSUER:-}" = "$expected" ] || \
+      die "With the bundled Reference IdP, OIDC_ISSUER must be $expected (it is '${OIDC_ISSUER:-}'). Fix it and the OIDC_*_URL values in deploy/compose/.env, or set OIDC_BUNDLED_IDP=false."
+  else
+    case "${OIDC_ISSUER:-}" in
+      https://*) ;;
+      *) die "OIDC_ISSUER must be an https:// URL when OIDC_BUNDLED_IDP=false (Ditto only fetches its keys over https)." ;;
+    esac
+    # Grafana sends the client secret to the token URL and user tokens to the
+    # userinfo URL, so an external provider's endpoints must be https too.
+    for var in OIDC_AUTH_URL OIDC_TOKEN_URL OIDC_API_URL; do
+      value="${!var:-}"
+      case "$value" in
+        https://*) ;;
+        *) die "$var must be an https:// URL when OIDC_BUNDLED_IDP=false (it is '$value')." ;;
+      esac
+    done
+  fi
+fi
 
 docker info >/dev/null 2>&1 || die "Docker is not running (start Docker Desktop, or the docker service on Linux)."
 
@@ -92,6 +114,9 @@ if [ -z "$ours" ]; then
     vars=(HTTP_PORT HTTPS_PORT MQTT_PORT)
     if [ "${MQTTS_ENABLED:-false}" = "true" ]; then
       vars+=(MQTTS_PORT)
+    fi
+    if [ "${OIDC_ENABLED:-false}" = "true" ] && [ "${OIDC_BUNDLED_IDP:-true}" = "true" ]; then
+      vars+=(KEYCLOAK_PORT)
     fi
   else
     vars=(GRAFANA_PORT DITTO_PORT EXTENDED_API_PORT UNITY_PORT TIMESCALEDB_PORT MQTT_PORT)

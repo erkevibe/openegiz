@@ -98,6 +98,77 @@ class TestComposeEnv(unittest.TestCase):
             self.assertEqual(values["CADDY_TLS"], "internal")
 
 
+class TestComposeOidcEnv(unittest.TestCase):
+    def generate(self, initial: str | None = None) -> dict[str, str]:
+        with tempfile.TemporaryDirectory() as tmp:
+            env_path = os.path.join(tmp, ".env")
+            if initial is not None:
+                with open(env_path, "w", encoding="utf-8") as fh:
+                    fh.write(initial)
+            subprocess.run(["bash", COMPOSE_ENV_SH, env_path], check=True, capture_output=True)
+            return parse_env(env_path)
+
+    def test_oidc_defaults_are_off_with_random_secrets(self) -> None:
+        values = self.generate()
+        self.assertEqual(values["OIDC_ENABLED"], "false")
+        self.assertEqual(values["OIDC_BUNDLED_IDP"], "true")
+        self.assertEqual(values["KEYCLOAK_BIND"], "127.0.0.1")
+        issuer = "http://keycloak.localhost:8180/realms/openegiz"
+        self.assertEqual(values["OIDC_ISSUER"], issuer)
+        self.assertEqual(values["OIDC_TOKEN_URL"], issuer + "/protocol/openid-connect/token")
+        self.assertEqual(values["OIDC_SCOPES"], '"openid profile email groups"')
+        self.assertEqual(values["OIDC_AUDIENCE"], "openegiz-grafana")
+        secrets = [
+            values[key]
+            for key in (
+                "OIDC_CLIENT_SECRET",
+                "KEYCLOAK_ADMIN_PASSWORD",
+                "OIDC_ADMIN_USER_PASSWORD",
+                "OIDC_ALICE_PASSWORD",
+                "OIDC_BOB_PASSWORD",
+            )
+        ]
+        self.assertEqual(len(set(secrets)), len(secrets))
+        self.assertTrue(all(len(secret) >= 24 for secret in secrets))
+
+    def test_issuer_and_endpoints_follow_existing_keys(self) -> None:
+        values = self.generate("KEYCLOAK_PORT=18175\n")
+        self.assertEqual(values["OIDC_ISSUER"], "http://keycloak.localhost:18175/realms/openegiz")
+        self.assertTrue(values["OIDC_AUTH_URL"].startswith(values["OIDC_ISSUER"] + "/"))
+        values = self.generate("OIDC_ENABLED=true\nOIDC_ISSUER=https://idp.example.test/realms/plant\n")
+        self.assertEqual(values["OIDC_ENABLED"], "true")
+        self.assertEqual(
+            values["OIDC_API_URL"], "https://idp.example.test/realms/plant/protocol/openid-connect/userinfo"
+        )
+
+    def overlays(self, env: dict[str, str], file_text: str) -> str:
+        """Compose files the scripts select for a Production Profile .env."""
+        with tempfile.TemporaryDirectory() as tmp:
+            env_path = os.path.join(tmp, ".env")
+            with open(env_path, "w", encoding="utf-8") as fh:
+                fh.write(file_text)
+            script = (
+                f'set -eu; ROOT="{ROOT}"; . "$ROOT/scripts/compose-lib.sh"; compose_load_env "{env_path}"; '
+                'PROFILE=prod; compose_build_args; printf "%s " "${COMPOSE[@]}"'
+            )
+            clean = {k: v for k, v in os.environ.items() if not k.startswith("OIDC_")}
+            proc = subprocess.run(
+                ["bash", "-c", script], capture_output=True, text=True, check=True, env={**clean, **env}
+            )
+            return proc.stdout
+
+    def test_oidc_overlays_follow_env_file_and_environment(self) -> None:
+        off = self.overlays({}, "OIDC_ENABLED=false\nOIDC_BUNDLED_IDP=true\n")
+        self.assertNotIn("docker-compose.oidc.yml", off)
+        self.assertNotIn("docker-compose.keycloak.yml", off)
+        forced = self.overlays({"OIDC_ENABLED": "true"}, "OIDC_ENABLED=false\nOIDC_BUNDLED_IDP=true\n")
+        self.assertIn("docker-compose.oidc.yml", forced)
+        self.assertIn("docker-compose.keycloak.yml", forced)
+        external = self.overlays({}, "OIDC_ENABLED=true\nOIDC_BUNDLED_IDP=false\n")
+        self.assertIn("docker-compose.oidc.yml", external)
+        self.assertNotIn("docker-compose.keycloak.yml", external)
+
+
 class TestReferenceExampleCLIs(unittest.TestCase):
     def test_mine_simulator_accepts_mqtt_auth_and_tls_flags(self) -> None:
         proc = subprocess.run(

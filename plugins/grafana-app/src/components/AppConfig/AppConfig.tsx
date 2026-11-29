@@ -8,7 +8,9 @@ import { getBackendSrv } from '@grafana/runtime';
 import { isSettingEnabled } from 'telemetry/deviceSnippets';
 import { DEFAULT_TELEMETRY_DATASOURCE_UID } from 'telemetry/historySource';
 
-export type JsonData = {
+import { configureProxyRoutes, ProxySettings } from 'services/FetchService';
+
+export type JsonData = ProxySettings & {
   dittoURL?: string;
   extendedURL?: string;
   dittoUsername?: string;
@@ -78,10 +80,13 @@ const getStyles = (theme: GrafanaTheme2) => ({
 
 const AppConfig = ({ plugin }: Props) => {
   const { enabled, pinned, jsonData, secureJsonFields } = plugin.meta;
+  configureProxyRoutes(jsonData);
+  const oidc = jsonData?.authMode === 'oidc';
   const theme = useTheme2();
   const styles = getStyles(theme);
 
   const [settings, setSettings] = useState<JsonData>({
+    ...jsonData,
     dittoURL: jsonData?.dittoURL || '',
     extendedURL: jsonData?.extendedURL || '',
     dittoUsername: jsonData?.dittoUsername || '',
@@ -167,7 +172,7 @@ const AppConfig = ({ plugin }: Props) => {
     updatePluginAndReload(plugin.meta.id, {
       enabled: shouldEnable,
       pinned: shouldEnable,
-      jsonData: { ...jsonData, ...settings },
+      jsonData: oidc ? jsonData : { ...jsonData, ...settings },
     });
   };
 
@@ -192,7 +197,14 @@ const AppConfig = ({ plugin }: Props) => {
         </Alert>
       </div>
 
-      <div className={styles.sectionCard}>
+      <Field label={t('config.auth-mode.label', 'Auth Mode')}>
+        <Input
+          readOnly
+          value={oidc ? t('config.auth-mode.oidc', 'Per-user OIDC') : t('config.auth-mode.shared', 'Shared credential')}
+        />
+      </Field>
+
+      <div className={styles.sectionCard} hidden={oidc}>
         <h3 className={styles.sectionTitle}>{t('config.connectivity.title', 'Connectivity')}</h3>
         <p className={styles.sectionDescription}>
           {t('config.connectivity.description', 'Configure the endpoints for your Eclipse Ditto instance. These URLs will be used for all API requests.')}
@@ -217,7 +229,7 @@ const AppConfig = ({ plugin }: Props) => {
         </Field>
       </div>
 
-      <div className={styles.sectionCard}>
+      <div className={styles.sectionCard} hidden={oidc}>
         <h3 className={styles.sectionTitle}>{t('config.auth.title', 'Authentication')}</h3>
         <p className={styles.sectionDescription}>
           {t('config.auth.description', 'Securely manage Eclipse Ditto credentials. Passwords are encrypted and stored securely within Grafana.')}
@@ -278,7 +290,7 @@ const AppConfig = ({ plugin }: Props) => {
         </VerticalGroup>
       </div>
 
-      <div className={styles.sectionCard}>
+      <div className={styles.sectionCard} hidden={oidc}>
         <h3 className={styles.sectionTitle}>{t('config.telemetry.title', 'Telemetry & devices')}</h3>
         <p className={styles.sectionDescription}>
           {t(
@@ -360,7 +372,7 @@ const AppConfig = ({ plugin }: Props) => {
         </Field>
       </div>
 
-      <div className={styles.actionBar}>
+      <div className={styles.actionBar} style={oidc ? { display: 'none' } : undefined}>
         <span style={{ color: theme.colors.text.secondary }}>
           {isDittoAuthDesync || isDevopsAuthDesync
             ? t('config.save.reenter', 'Username modified: You must re-enter the password to generate a new token.')

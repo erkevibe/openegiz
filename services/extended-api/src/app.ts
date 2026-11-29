@@ -1,11 +1,14 @@
 import express, { Express, NextFunction, Request, Response } from 'express';
 import swaggerUi from 'swagger-ui-express';
-import { router } from './router';
+import { connectionRouter, router } from './router';
 import { config } from './config';
-import { authMiddleware } from './middleware/auth';
+import { authMiddleware, isAuthEnabled } from './middleware/auth';
+import { createOidcAuthMiddleware, loadOidcConfig } from './middleware/oidc';
 import { buildOpenApiSpec, OPENAPI_VERSION } from './openapi';
 
 export const createApp = (): Express => {
+    // undefined unless OIDC_ENABLED=true; throws on an incomplete OIDC setup
+    const oidcConfig = loadOidcConfig();
     const app = express();
     const openApiSpec = buildOpenApiSpec();
 
@@ -21,10 +24,21 @@ export const createApp = (): Express => {
         res.status(200).json({ status: 'ok', version: OPENAPI_VERSION });
     });
 
-    // optional authentication (AUTH_ENABLED=true; disabled by default, see src/middleware/auth.ts)
-    app.use(authMiddleware);
+    if (oidcConfig) {
+        if (isAuthEnabled()) {
+            console.warn('[Extended API] AUTH_ENABLED=true is ignored because OIDC_ENABLED=true: AUTH_TOKEN is not checked.');
+        }
+        // Connection routes stay devops-Basic-only, so they go ahead of the
+        // OIDC middleware (see src/middleware/oidc.ts).
+        connectionRouter(app);
+        app.use(createOidcAuthMiddleware(oidcConfig));
+    } else {
+        // optional authentication (AUTH_ENABLED=true; disabled by default, see src/middleware/auth.ts)
+        app.use(authMiddleware);
+        connectionRouter(app);
+    }
 
-    // Swagger UI + OpenAPI 3.0.3 JSON spec (gated by authMiddleware when AUTH_ENABLED=true)
+    // Swagger UI + OpenAPI 3.0.3 JSON spec (behind whichever authentication applies above)
     app.use('/docs', swaggerUi.serve, swaggerUi.setup(openApiSpec));
     app.get('/api/v1/openapi.json', (_req, res) => {
         res.status(200).json(openApiSpec);

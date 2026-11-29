@@ -4,6 +4,9 @@
   (dict "host" .Values.ingress.hosts.ditto       "service" (include "openegiz.ditto.nginx.fullname" .) "port" .Values.ditto.nginx.service.port "tlsSecret" .Values.ingress.tls.dittoSecretName)
   (dict "host" .Values.ingress.hosts.sceneServer "service" (include "openegiz.sceneServer.fullname" .) "port" .Values.sceneServer.service.port "tlsSecret" .Values.ingress.tls.sceneServerSecretName)
 -}}
+{{- if and .Values.oidc.keycloak.enabled .Values.ingress.hosts.keycloak -}}
+  {{- $routes = append $routes (dict "host" .Values.ingress.hosts.keycloak "service" (include "openegiz.keycloak.fullname" .) "port" 8080 "tlsSecret" .Values.ingress.tls.keycloakSecretName) -}}
+{{- end -}}
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:

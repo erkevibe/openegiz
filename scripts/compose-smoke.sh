@@ -9,6 +9,8 @@
 # also verifies Caddy HTTPS/TLS routing (Grafana, Ditto HTTP/WS, 3D Scene),
 # HTTP->HTTPS redirect, MQTT authentication (anonymous rejection + auth success),
 # and closed host ports for storage and backend services.
+# In Per-User OIDC Auth Mode (OIDC_ENABLED=true, ADR-0010), the shared plugin
+# proxy checks are replaced by the per-user checks in compose-smoke-oidc.sh.
 # Pass --restart in CI to stop and start the active profile and verify durability.
 # Test Twins and the Twin Type fixture are deleted at the end.
 #
@@ -22,11 +24,15 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
 compose_resolve_profile "${1:-}"
 
-# shellcheck disable=SC1091
-set -a; . "$ROOT/deploy/compose/.env"; set +a
+compose_load_env "$ROOT/deploy/compose/.env"
 
 compose_build_args
 compose_prod_base_url
+PROJECT="${COMPOSE_PROJECT_NAME:-openegiz}"
+OIDC=""
+if [ "$PROFILE" = "prod" ] && [ "${OIDC_ENABLED:-false}" = "true" ]; then
+  OIDC=yes
+fi
 
 HOST=127.0.0.1
 
@@ -95,7 +101,7 @@ run_oven_generator() {
        "$ROOT/examples/.venv/bin/python" -c "import paho.mqtt.client as m; assert hasattr(m, 'CallbackAPIVersion')" >/dev/null 2>&1; then
     py="$ROOT/examples/.venv/bin/python"
   elif docker image inspect openegiz/example-mine:local >/dev/null 2>&1; then
-    docker run --rm --network "${COMPOSE_PROJECT_NAME:-openegiz}_default" -v "$ROOT/examples/oven:/oven:ro" \
+    docker run --rm --network "${PROJECT}_default" -v "$ROOT/examples/oven:/oven:ro" \
       openegiz/example-mine:local python /oven/data_generator.py --mqtt-host mosquitto --mqtt-port 1883 ${extra_args[@]+"${extra_args[@]}"} --steps 1 >/dev/null 2>&1
     return $?
   else
@@ -157,6 +163,7 @@ cleanup() {
     curl ${CURL_TLS_ARGS[@]+"${CURL_TLS_ARGS[@]}"} -s -o /dev/null -u "ditto:$DITTO_PASSWORD" -X DELETE "$DITTO/api/2/things/$oven_id" || true
   done
   [ -n "$CA_CERT" ] && rm -f "$CA_CERT" || true
+  [ -n "${OIDC_TMP:-}" ] && rm -rf "$OIDC_TMP" || true
 }
 trap cleanup EXIT
 
@@ -169,7 +176,7 @@ if [ "$PROFILE" = "prod" ] && [ "${CADDY_TLS:-internal}" = "internal" ]; then
   fi
 fi
 
-echo "Profile: $PROFILE"
+echo "Profile: $PROFILE${OIDC:+ (Per-User OIDC Auth Mode)}"
 echo "Containers"
 init_exit=$("${COMPOSE[@]}" ps -a --format '{{.Service}} {{.ExitCode}}' | awk '$1=="init"{print $2}')
 if [ "$init_exit" = "0" ]; then pass "init job finished (policy + connections)"; else fail "init job exit code: ${init_exit:-not run}"; fi
@@ -272,23 +279,32 @@ check "OpenEgiz app plugin enabled" curl_grep '"enabled":true' -u "admin:$GRAFAN
 check "glTF panel plugin loaded" curl_200 -u "admin:$GRAFANA_ADMIN_PASSWORD" "$GRAFANA/api/plugins/openegiz-gltf-panel/settings"
 check "Unity panel plugin loaded" curl_get -u "admin:$GRAFANA_ADMIN_PASSWORD" "$GRAFANA/api/plugins/ertis-unity-panel/settings"
 check "Telemetry datasource healthy" curl_grep '"OK"' -u "admin:$GRAFANA_ADMIN_PASSWORD" "$GRAFANA/api/datasources/uid/openegiz-telemetry/health"
-# The OpenEgiz app reaches Ditto and the Extended API only through Grafana's
-# plugin proxy, from inside the Grafana container.
+# The OpenEgiz app reaches Ditto and the Extended API only through Grafana,
+# from inside the Grafana container: with the shared credential on its plugin
+# proxy routes, or in Per-User OIDC Auth Mode as the signed-in user.
 PROXY="$GRAFANA/api/plugin-proxy/openegiz-app"
-check_ditto "OpenEgiz app reaches Ditto (plugin proxy)" curl_get -u "admin:$GRAFANA_ADMIN_PASSWORD" "$PROXY/ditto/api/2/search/things?option=size(1)"
-# The real Extended API resources, exactly the routes the app's Twins, Types
-# and Policies pages call. A bare root check would pass even with the API
-# half-broken (express answers 404 on /).
-check_ditto "extended API twins via plugin proxy" curl_get -u "admin:$GRAFANA_ADMIN_PASSWORD" "$PROXY/extended/api/twins"
-check_ditto "extended API types via plugin proxy" curl_get -u "admin:$GRAFANA_ADMIN_PASSWORD" "$PROXY/extended/api/types"
-check_ditto "extended API policies via plugin proxy" curl_get -u "admin:$GRAFANA_ADMIN_PASSWORD" "$PROXY/extended/api/policies"
-check "create, read, update, and delete a Twin Type via Grafana's plugin proxy" manage_twin_type "$THING-type"
+if [ -z "$OIDC" ]; then
+  check_ditto "OpenEgiz app reaches Ditto (plugin proxy)" curl_get -u "admin:$GRAFANA_ADMIN_PASSWORD" "$PROXY/ditto/api/2/search/things?option=size(1)"
+  # The real Extended API resources, exactly the routes the app's Twins, Types
+  # and Policies pages call. A bare root check would pass even with the API
+  # half-broken (express answers 404 on /).
+  check_ditto "extended API twins via plugin proxy" curl_get -u "admin:$GRAFANA_ADMIN_PASSWORD" "$PROXY/extended/api/twins"
+  check_ditto "extended API types via plugin proxy" curl_get -u "admin:$GRAFANA_ADMIN_PASSWORD" "$PROXY/extended/api/types"
+  check_ditto "extended API policies via plugin proxy" curl_get -u "admin:$GRAFANA_ADMIN_PASSWORD" "$PROXY/extended/api/policies"
+  check "create, read, update, and delete a Twin Type via Grafana's plugin proxy" manage_twin_type "$THING-type"
+fi
 if point_before="$(grafana_telemetry_point "$THING" smoke "$value" 2>/dev/null)"; then
   pass "Grafana's openegiz-telemetry datasource returns the MQTT Telemetry point"
 else
   fail "Grafana did not return the expected MQTT Telemetry point"
 fi
 check_grafana_typed_telemetry "$THING" "$mode"
+
+if [ -n "$OIDC" ]; then
+  # shellcheck source=scripts/compose-smoke-oidc.sh
+  . "$ROOT/scripts/compose-smoke-oidc.sh"
+  run_oidc_checks
+fi
 
 if [ "${1:-}" = "--restart" ] && [ "$FAILED" = 0 ]; then
   echo "Compose restart persistence"
@@ -342,7 +358,7 @@ wait_telemetry "SELECT count(*), max(unit) FROM telemetry WHERE thing_id = 'org.
   "no fresh Example Oven Telemetry in the telemetry table since $oven_start"
 
 if "${COMPOSE[@]}" ps -a --format '{{.Service}}' 2>/dev/null | grep -qx mine-setup || \
-   docker ps -a --format '{{.Names}}' | grep -q "^${COMPOSE_PROJECT_NAME:-openegiz}-mine-simulator-"; then
+   docker ps -a --format '{{.Names}}' | grep -q "^${PROJECT}-mine-simulator-"; then
   echo "Example Mine"
   for twin in mine-01 excavator-01 truck-01 truck-02 crusher-01; do
     check_ditto "twin org.openegiz.mine:$twin exists" curl_get -u "ditto:$DITTO_PASSWORD" "$DITTO/api/2/things/org.openegiz.mine:$twin"
@@ -356,7 +372,12 @@ if "${COMPOSE[@]}" ps -a --format '{{.Service}}' 2>/dev/null | grep -qx mine-set
     "truck state (string feature) is in telemetry_latest" \
     "truck state missing from telemetry_latest"
   # Same query the app's Twins page sends.
-  check_ditto "Twins UI lists the Example Mine twins" curl_grep 'org.openegiz.mine:truck-01' -u "admin:$GRAFANA_ADMIN_PASSWORD" "$PROXY/ditto/api/2/search/things?filter=ne(attributes/_isType,true)&fields=thingId&option=size(200)"
+  mine_search="api/2/search/things?filter=ne(attributes/_isType,true)&fields=thingId&option=size(200)"
+  if [ -z "$OIDC" ]; then
+    check_ditto "Twins UI lists the Example Mine twins" curl_grep 'org.openegiz.mine:truck-01' -u "admin:$GRAFANA_ADMIN_PASSWORD" "$PROXY/ditto/$mine_search"
+  elif [ "${OIDC_BUNDLED_IDP:-true}" = "true" ]; then
+    check_ditto "Twins UI lists the Example Mine twins for alice" curl_grep 'org.openegiz.mine:truck-01' -b "$OIDC_TMP/jar-alice" "$IDENTITY/ditto/$mine_search"
+  fi
   check "dashboard provisioned" curl_get -u "admin:$GRAFANA_ADMIN_PASSWORD" "$GRAFANA/api/dashboards/uid/openegiz-example-mine"
 fi
 

@@ -60,6 +60,25 @@ describe('subscribeTwinChanges', () => {
   beforeEach(() => jest.useFakeTimers());
   afterEach(() => jest.useRealTimers());
 
+  it('polls from the start without a stream when no SSE URL is available', async () => {
+    const fetchSnapshot = jest.fn().mockResolvedValue({ thingId: 'ns:a' });
+    const createEventSource = jest.fn();
+    const statuses: string[] = [];
+    const unsubscribe = subscribeTwinChanges(
+      'ns:a',
+      { onSnapshot: jest.fn(), onStatus: (status) => statuses.push(status) },
+      { fetchSnapshot, createEventSource, sseUrl: () => null, pollMs: 5000, sseRetryMs: 60000 }
+    );
+    await advance(0);
+    expect(fetchSnapshot).toHaveBeenCalledTimes(1);
+    await advance(10000);
+    expect(fetchSnapshot).toHaveBeenCalledTimes(3);
+    await advance(60000);
+    expect(createEventSource).not.toHaveBeenCalled();
+    expect(statuses).toEqual(['connecting', 'polling']);
+    unsubscribe();
+  });
+
   it('refreshes once on open and delivers the full Twin', async () => {
     const s = setup();
     expect(s.latest().url).toBe('sse/ns:a');

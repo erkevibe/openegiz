@@ -3,6 +3,13 @@ OpenEgiz {{ .Chart.AppVersion }} has been deployed!
   Release:   {{ .Release.Name }}
   Namespace: {{ .Release.Namespace }}
   Profile:   {{ .Values.profile }}
+  Auth Mode: {{ ternary "Per-User OIDC Auth Mode" "Shared-Credential Auth Mode" .Values.oidc.enabled }}
+{{- if .Values.oidc.keycloak.enabled }}
+
+  Reference IdP: {{ include "openegiz.oidc.issuer" . }}
+  Users oe-admin, alice, and bob get their passwords from Secret {{ include "openegiz.oidc.secretName" . }}
+  (oidc-admin-user-password, oidc-alice-password, and oidc-bob-password).
+{{- end }}
 
 {{- if .Values.ingress.enabled }}
 External endpoints (Ingress, TLS={{ .Values.ingress.tls.enabled }}):

@@ -53,7 +53,7 @@
       "name": "Connections",
       "addToNav": true,
       "path": "/a/openegiz-app/connections",
-      "role": "Editor",
+      "role": "Admin",
       "icon": "plug"
     },
     {
@@ -86,6 +86,7 @@
     },
     {
       "path": "dittodevops/*",
+      "reqRole": "Admin",
       "url": "{{ .JsonData.dittoURL }}",
       "headers": [
         {

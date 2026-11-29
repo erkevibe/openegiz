@@ -45,8 +45,61 @@ append_if_missing() {
   return 1
 }
 
+env_value() { sed -n "s/^$1=//p" "$ENV_FILE" | tail -n 1; }
+
+# Per-User OIDC Auth Mode (ADR-0010), off by default. The issuer is derived from
+# KEYCLOAK_PORT, and the endpoint URLs from the issuer, as they stand in the file
+# when a key is first written; later edits do not rewrite the derived keys.
+# Sets oidc_added=1 if it appended anything.
+append_oidc_defaults() {
+  oidc_added=0
+  local entry issuer
+  if ! grep -qE '^OIDC_ENABLED=' "$ENV_FILE"; then
+    cat >>"$ENV_FILE" <<'ENV'
+
+# --- Per-User OIDC Auth Mode (ADR-0010, needs make up-prod) ----------------
+# OIDC_BUNDLED_IDP=true starts the Reference IdP (Keycloak, plain HTTP on
+# KEYCLOAK_BIND): localhost and CI only. For an external issuer set it to false
+# and set OIDC_ISSUER (https), OIDC_AUTH_URL, OIDC_TOKEN_URL, OIDC_API_URL,
+# OIDC_CLIENT_ID, OIDC_CLIENT_SECRET and OIDC_AUDIENCE to your provider's values.
+# OIDC_DITTO_PROTOCOL only applies to the Reference IdP; Ditto always uses https
+# for an external issuer, which therefore must be served over https.
+# With the Reference IdP, change KEYCLOAK_PORT and the port in the OIDC_*
+# URLs together. Its realm, client secret and users are imported once.
+ENV
+  fi
+  for entry in \
+    "OIDC_ENABLED=false" \
+    "OIDC_BUNDLED_IDP=true" \
+    "KEYCLOAK_PORT=8180" \
+    "KEYCLOAK_BIND=127.0.0.1"; do
+    append_if_missing "${entry%%=*}" "${entry#*=}" && oidc_added=1 || true
+  done
+  append_if_missing OIDC_ISSUER "http://keycloak.localhost:$(env_value KEYCLOAK_PORT)/realms/openegiz" && oidc_added=1 || true
+  issuer="$(env_value OIDC_ISSUER)"
+  issuer="${issuer%/}"
+  for entry in \
+    "OIDC_CLIENT_ID=openegiz-grafana" \
+    "OIDC_CLIENT_SECRET=$(rand 32)" \
+    "OIDC_AUTH_URL=$issuer/protocol/openid-connect/auth" \
+    "OIDC_TOKEN_URL=$issuer/protocol/openid-connect/token" \
+    "OIDC_API_URL=$issuer/protocol/openid-connect/userinfo" \
+    'OIDC_SCOPES="openid profile email groups"' \
+    "OIDC_AUDIENCE=openegiz-grafana" \
+    "OIDC_DITTO_PROTOCOL=http" \
+    "KEYCLOAK_ADMIN_PASSWORD=$(rand)" \
+    "OIDC_ADMIN_USER_PASSWORD=$(rand)" \
+    "OIDC_ALICE_PASSWORD=$(rand)" \
+    "OIDC_BOB_PASSWORD=$(rand)"; do
+    append_if_missing "${entry%%=*}" "${entry#*=}" && oidc_added=1 || true
+  done
+}
+
 if [ -f "$ENV_FILE" ]; then
   umask 077
+  # umask only affects new files: keep an older, more permissive .env private
+  # before appending generated secrets to it.
+  chmod 600 "$ENV_FILE"
   added=0
   for entry in "${PROD_DEFAULTS[@]}"; do
     key="${entry%%=*}"
@@ -59,7 +112,8 @@ if [ -f "$ENV_FILE" ]; then
   append_if_missing TIMESCALEDB_PASSWORD "$(rand 32)" && added=1 || true
   append_if_missing TELEMETRY_WRITER_PASSWORD "$(rand)" && added=1 || true
   append_if_missing TELEMETRY_READER_PASSWORD "$(rand)" && added=1 || true
-  if [ "$added" -eq 1 ]; then
+  append_oidc_defaults
+  if [ "$added" -eq 1 ] || [ "$oidc_added" -eq 1 ]; then
     echo "Updated $ENV_FILE with missing settings (Production Profile, Telemetry storage)."
   fi
   exit 0
@@ -109,5 +163,6 @@ for entry in "${PROD_DEFAULTS[@]}"; do
   printf '%s\n' "$entry" >>"$ENV_FILE"
 done
 printf 'MQTT_PASSWORD=%s\n' "$(rand)" >>"$ENV_FILE"
+append_oidc_defaults
 
 echo "Created $ENV_FILE with new random credentials."

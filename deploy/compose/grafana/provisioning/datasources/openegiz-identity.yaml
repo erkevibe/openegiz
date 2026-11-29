@@ -1,0 +1,9 @@
+# Shared-Credential Auth Mode: delete an Identity Proxy left over from an
+# earlier Per-User OIDC start, so its stored devops password does not linger.
+# docker-compose.oidc.yml mounts ../../provisioning-oidc/openegiz-identity.yaml
+# over this file (ADR-0010). The file must exist because the provisioning
+# directory is mounted read-only.
+apiVersion: 1
+deleteDatasources:
+  - name: OpenEgiz Identity Proxy
+    orgId: 1

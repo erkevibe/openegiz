@@ -1,0 +1,140 @@
+{{- if .Values.oidc.keycloak.enabled }}
+{{- $name := include "openegiz.keycloak.fullname" . }}
+{{- $labels := dict "context" . "component" "keycloak" }}
+{{- $rootUrl := include "openegiz.grafana.rootUrl" . }}
+{{- $realm := .Files.Get "files/keycloak/openegiz-realm.json" | mustFromJson }}
+{{- range $realm.clients }}
+  {{- if eq .clientId "${OIDC_CLIENT_ID}" }}
+    {{- $_ := set . "redirectUris" (list (printf "%s/login/generic_oauth" $rootUrl)) }}
+    {{- $_ := set . "webOrigins" (list (regexFind "^https?://[^/]+" $rootUrl)) }}
+  {{- end }}
+{{- end }}
+{{- $realmJson := $realm | mustToPrettyJson }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ $name }}-realm
+  labels:
+    {{- include "openegiz.componentLabels" $labels | nindent 4 }}
+data:
+  openegiz-realm.json: |
+    {{- $realmJson | nindent 4 }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "openegiz.componentLabels" $labels | nindent 4 }}
+spec:
+  type: ClusterIP
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http
+  selector:
+    {{- include "openegiz.componentSelectorLabels" $labels | nindent 4 }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "openegiz.componentLabels" $labels | nindent 4 }}
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      {{- include "openegiz.componentSelectorLabels" $labels | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "openegiz.componentSelectorLabels" $labels | nindent 8 }}
+      annotations:
+        checksum/realm: {{ $realmJson | sha256sum }}
+    spec:
+      {{- with .Values.global.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        fsGroup: 1000
+      containers:
+        - name: keycloak
+          image: "{{ .Values.oidc.keycloak.image.repository }}:{{ .Values.oidc.keycloak.image.tag }}"
+          imagePullPolicy: {{ .Values.oidc.keycloak.image.pullPolicy }}
+          args: ["start", "--import-realm"]
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+          env:
+            - name: KC_HTTP_ENABLED
+              value: "true"
+            - name: KC_HOSTNAME
+              value: {{ include "openegiz.keycloak.publicUrl" . | quote }}
+            {{- if and .Values.ingress.enabled .Values.ingress.hosts.keycloak }}
+            - name: KC_PROXY_HEADERS
+              value: xforwarded
+            {{- end }}
+            - name: KC_DB
+              value: dev-file
+            - name: KC_HEALTH_ENABLED
+              value: "true"
+            - name: KC_BOOTSTRAP_ADMIN_USERNAME
+              value: admin
+            - name: OIDC_CLIENT_ID
+              value: {{ .Values.oidc.clientId | quote }}
+            - name: OIDC_AUDIENCE
+              value: {{ .Values.oidc.audience | quote }}
+            {{- $secret := include "openegiz.oidc.secretName" . }}
+            {{- range $env, $key := dict
+              "KC_BOOTSTRAP_ADMIN_PASSWORD" "keycloak-admin-password"
+              "OIDC_CLIENT_SECRET" "oidc-client-secret"
+              "OIDC_ADMIN_USER_PASSWORD" "oidc-admin-user-password"
+              "OIDC_ALICE_PASSWORD" "oidc-alice-password"
+              "OIDC_BOB_PASSWORD" "oidc-bob-password" }}
+            - name: {{ $env }}
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $secret }}
+                  key: {{ $key }}
+            {{- end }}
+          ports:
+            - name: http
+              containerPort: 8080
+            - name: management
+              containerPort: 9000
+          startupProbe:
+            httpGet:
+              path: /health/started
+              port: management
+            periodSeconds: 10
+            failureThreshold: 36
+          readinessProbe:
+            httpGet:
+              path: /health/ready
+              port: management
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /health/live
+              port: management
+            periodSeconds: 15
+          volumeMounts:
+            - name: data
+              mountPath: /opt/keycloak/data
+            - name: realm
+              mountPath: /opt/keycloak/data/import
+              readOnly: true
+          resources:
+            {{- toYaml .Values.oidc.keycloak.resources | nindent 12 }}
+      volumes:
+        - name: data
+          emptyDir: {}
+        - name: realm
+          configMap:
+            name: {{ $name }}-realm
+{{- end }}

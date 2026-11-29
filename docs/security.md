@@ -13,9 +13,22 @@ The Dev Profile is for a trusted, single-machine session. Compose binds publishe
 
 Limit network access to trusted publishers and users. MQTT credentials allow access to the broker, so use network restrictions for the plaintext listener and use MQTTS for clients crossing untrusted networks. In a shared cluster, apply NetworkPolicies to restrict access from workloads outside the release. ClusterIP controls external service publication and is reachable by other permitted workloads in the cluster. MongoDB relies on this network boundary, and TimescaleDB uses least-privilege database roles instead: the Telegraf writer `openegiz_writer` can only insert into `telemetry`, and the Grafana reader `openegiz_reader` can only select from the Telemetry tables.
 
-Grant Grafana access only to users who should use its service credentials through the plugin proxy. Keep the Ditto `devops` credentials restricted to operators. The 3D Scene endpoint serves files to browsers without a login by default. Publish only files suitable for everyone who can reach that endpoint, or add access control at the edge.
+In Shared-Credential Auth Mode, grant Grafana access only to users who should use its service credentials through the plugin proxy. Only Grafana Admins can reach the Ditto `devops` route and the Connections page in either Auth Mode. Keep the Ditto `devops` credentials restricted to operators. The 3D Scene endpoint serves files to browsers without a login by default. Publish only files suitable for everyone who can reach that endpoint, or add access control at the edge.
 
 Use a secret manager or a protected directory for credentials. Compose stores generated credentials in `deploy/compose/.env` and prints connection details at startup. In Helm, `credentials.existingSecret` keeps secret contents out of values and chart release records. Keep backups of state and credentials in protected storage.
+
+## Auth Modes
+
+| | Shared-Credential Auth Mode (default) | Per-User OIDC Auth Mode |
+|---|---|---|
+| Grafana sign-in | Local Grafana users | Your OIDC provider (or the bundled Reference IdP for testing) |
+| Identity at Ditto | Every Grafana user is the `ditto` service subject | Each user is `oidc:user:<sub>` plus `oidc:group:<group>` per group |
+| Policies | Apply to the service subject only, so they cannot tell users apart | Enforced per user and group for Twins, Twin Types and Policies, in the UI and on direct API calls |
+| Extended API | Calls Ditto with the shared credential; optional shared token | Verifies the caller's JWT and calls Ditto with it |
+| Ditto Connections | Grafana Admins through the plugin proxy | Grafana Admins whose current token still lists an admin group, through the Identity Proxy |
+| Profiles | Dev and Production | Production only |
+
+In Per-User OIDC Auth Mode the app's legacy proxy routes carry no credential, Grafana does not hold the shared `ditto` credential, and the Identity Proxy answers 401 instead of falling back to a service credential when a user has no token. Group removal in the IdP takes effect at Ditto within one access-token lifetime. Telemetry history is not scoped per user in either mode. Ditto 3.8 does not check token audience, so use an issuer dedicated to OpenEgiz. The Ditto gateway trusts its `x-ditto-pre-authenticated` header from anything that reaches it directly, so keep the gateway internal and restrict it with NetworkPolicies in shared clusters. Setup: [Compose](docker-compose.md#per-user-oidc-auth-mode), [Kubernetes](kubernetes.md#per-user-oidc-auth-mode).
 
 ## Extended API authentication
 

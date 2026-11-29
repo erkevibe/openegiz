@@ -6,6 +6,12 @@ metadata:
   labels:
     {{- include "openegiz.componentLabels" (dict "context" . "component" "init") | nindent 4 }}
 data:
+  {{- if .Values.oidc.enabled }}
+  {{- range $name := list "basic-policy.json" "line-1-policy.json" "line-2-policy.json" }}
+  {{ $name }}: |
+    {{- $.Files.Get (printf "files/oidc/%s" $name) | nindent 4 }}
+  {{- end }}
+  {{- else }}
   basic-policy.json: |
     {
       "policyId": "default:basic_policy",
@@ -33,6 +39,7 @@ data:
         }
       }
     }
+  {{- end }}
   mosquitto-source-connection.json: |
     {
       "name": "mosquitto-source-connection",
@@ -173,6 +180,33 @@ data:
       done
     }
 
+    # Per-User OIDC Policies (ADR-0010) are seeded, not enforced: administrators
+    # edit their grants, and a re-run must not undo that. Create a Policy when it
+    # is missing, migrate it once when it still is a shared-mode Policy (no
+    # oidc:group: subject), and otherwise leave it untouched.
+    seed_oidc_policy() {
+        # $1 url, $2 body file
+        attempt=1
+        while :; do
+            status=$(curl --silent --show-error --max-time 70 --output /tmp/current-policy --write-out '%{http_code}' \
+                -u "$DITTO_AUTH" "$1") || true
+            case "$status" in
+                200)
+                    if grep -q '"oidc:group:' /tmp/current-policy; then
+                        echo "keep 200 GET $1 (already a Per-User OIDC Policy)"
+                        return 0
+                    fi
+                    put "$DITTO_AUTH" "$1" "$2"; return 0 ;;
+                404) put "$DITTO_AUTH" "$1" "$2"; return 0 ;;
+                000|408|5??)
+                    if [ "$attempt" -lt 10 ]; then
+                        attempt=$((attempt + 1)); sleep 5; continue
+                    fi ;;
+            esac
+            echo "FAIL $status GET $1"; cat /tmp/current-policy; echo; exit 1
+        done
+    }
+
     ditto_ready() {
       curl --silent --fail --max-time 10 -u "$DEVOPS_AUTH" "$DITTO_URL/status/health" \
         | grep -q '"status" *: *"UP"' || return 1
@@ -198,7 +232,13 @@ data:
     render_json /init/mosquitto-plain-json-source-connection.json /tmp/mosquitto-plain-json-source-connection.json
     render_json /init/mosquitto-target-connection.json /tmp/mosquitto-target-connection.json
 
+    {{- if .Values.oidc.enabled }}
+    seed_oidc_policy "$DITTO_URL/api/2/policies/default:basic_policy" /init/basic-policy.json
+    seed_oidc_policy "$DITTO_URL/api/2/policies/openegiz.lines:line-1" /init/line-1-policy.json
+    seed_oidc_policy "$DITTO_URL/api/2/policies/openegiz.lines:line-2" /init/line-2-policy.json
+    {{- else }}
     put "$DITTO_AUTH"  "$DITTO_URL/api/2/policies/default:basic_policy"                          /init/basic-policy.json
+    {{- end }}
     put "$DEVOPS_AUTH" "$DITTO_URL/api/2/connections/mosquitto-source-connection"                /tmp/mosquitto-source-connection.json
     put "$DEVOPS_AUTH" "$DITTO_URL/api/2/connections/mosquitto-plain-json-source-connection"     /tmp/mosquitto-plain-json-source-connection.json
     put "$DEVOPS_AUTH" "$DITTO_URL/api/2/connections/mosquitto-target-connection"                /tmp/mosquitto-target-connection.json

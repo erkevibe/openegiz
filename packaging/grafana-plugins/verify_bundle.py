@@ -6,6 +6,7 @@ Run by `make lint` after `plugins/grafana-app` has been built from source:
 1. Source-built app plugin (`plugins/grafana-app/dist/`):
    - `plugin.json` carries `id == "openegiz-app"`, `name == "OpenEgiz"`,
      and preserves ERTIS Research attribution (`info.author.name == "ERTIS"`).
+   - The nested Identity Proxy datasource metadata and frontend module exist.
    - `LICENSE` (Apache-2.0) is present in `dist/`.
    - `img/logo-mark.svg` and `img/logo.svg` exist and contain zero `<text`
      elements (self-contained outlined SVGs without external font dependencies).
@@ -64,6 +65,16 @@ def check_source_app(root: Path) -> list[str]:
     author = meta.get("info", {}).get("author", {}).get("name")
     if author != "ERTIS":
         out.append(f"!! openegiz-app: info.author.name is {author!r}, must preserve 'ERTIS'")
+
+    identity_path = dist / "datasource" / "plugin.json"
+    if not identity_path.is_file():
+        out.append("!! openegiz-identity-datasource: dist/datasource/plugin.json missing")
+    else:
+        identity = json.loads(identity_path.read_text(encoding="utf-8"))
+        if identity.get("id") != "openegiz-identity-datasource" or identity.get("executable") != "gpx_openegiz_identity":
+            out.append("!! openegiz-identity-datasource: unexpected plugin id or executable name")
+    if not (dist / "datasource" / "module.js").is_file():
+        out.append("!! openegiz-identity-datasource: dist/datasource/module.js missing")
 
     license_path = dist / "LICENSE"
     if not license_path.is_file() or "Apache License" not in license_path.read_text(encoding="utf-8", errors="replace"):

@@ -8,9 +8,9 @@
     "build": "tsc",
     "start": "node dist/src/app.js",
     "dev": "nodemon -r dotenv/config src/app.ts",
-    "lint": "tsc --noEmit && jest --ci --silent __test__/auth.middleware.test.ts __test__/cors.middleware.test.ts __test__/policy.controller.unit.test.ts",
-    "test:unit": "jest --ci __test__/auth.middleware.test.ts __test__/cors.middleware.test.ts __test__/policy.controller.unit.test.ts",
-    "test:integration": "jest --ci --testPathIgnorePatterns 'auth\\.middleware\\.test\\.ts|cors\\.middleware\\.test\\.ts|\\.unit\\.test\\.ts'",
+    "lint": "tsc --noEmit && jest --ci --silent __test__/auth.middleware.test.ts __test__/cors.middleware.test.ts __test__/policy.controller.unit.test.ts __test__/oidc.middleware.test.ts",
+    "test:unit": "jest --ci __test__/auth.middleware.test.ts __test__/cors.middleware.test.ts __test__/policy.controller.unit.test.ts __test__/oidc.middleware.test.ts",
+    "test:integration": "jest --ci --testPathIgnorePatterns 'auth\\.middleware\\.test\\.ts|oidc\\.middleware\\.test\\.ts|cors\\.middleware\\.test\\.ts|\\.unit\\.test\\.ts'",
     "openapi:generate": "ts-node src/generate-openapi.ts"
   },
   "license": "ISC AND MIT",
@@ -19,6 +19,7 @@
     "cors": "^2.8.6",
     "express": "^4.21.2",
     "express-promise-router": "^4.1.1",
+    "jose": "^5.10.0",
     "swagger-ui-express": "^5.0.1"
   },
   "resolutions": {

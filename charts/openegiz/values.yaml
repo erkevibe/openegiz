@@ -260,6 +260,7 @@ extendedApi:
 # Dashboards: Grafana + immutable Plugin Bundle init container
 # ---------------------------------------------------------------------------
 grafana:
+  rootUrl: "" # Optional public URL for Per-User OIDC Auth Mode.
   image:
     repository: docker.io/grafana/grafana
     tag: "12.4.16"
@@ -320,6 +321,7 @@ ingress:
     grafana: grafana.openegiz.local
     ditto: ditto.openegiz.local
     sceneServer: scenes.openegiz.local
+    keycloak: ""
   tls:
     enabled: false
     # Reuse one wildcard/SAN secret across all hosts, or specify per-host secrets below.
@@ -327,3 +329,38 @@ ingress:
     grafanaSecretName: ""
     dittoSecretName: ""
     sceneServerSecretName: ""
+    keycloakSecretName: ""
+
+# Per-User OIDC Auth Mode (Production Profile).
+oidc:
+  enabled: false
+  issuer: "" # Defaults to the Reference IdP's openegiz realm when bundled.
+  dittoProtocol: https # Set to http for the Reference IdP's default Service URL.
+  clientId: openegiz-grafana
+  audience: openegiz-grafana
+  scopes: "openid profile email groups"
+  authUrl: ""
+  tokenUrl: ""
+  apiUrl: ""
+  groupsClaim: groups
+  adminGroups: [openegiz-admins]
+  editorGroups: [openegiz-editors]
+  existingSecret: ""
+  clientSecret: "" # Inline alternative for local testing.
+  keycloak:
+    enabled: false
+    image:
+      repository: quay.io/keycloak/keycloak
+      tag: "26.8.2"
+      pullPolicy: IfNotPresent
+    publicUrl: "" # Defaults to the in-cluster Service URL.
+    adminPassword: ""
+    adminUserPassword: ""
+    alicePassword: ""
+    bobPassword: ""
+    resources:
+      requests:
+        cpu: 100m
+        memory: 384Mi
+      limits:
+        memory: 768Mi

@@ -150,3 +150,33 @@ and 20-entry header blocklist preventing HTTP Authorization leakage into MQTT).
 {{- define "openegiz.ditto.javaToolOptions" -}}
 -XX:ActiveProcessorCount=2 -XX:+ExitOnOutOfMemoryError -XX:+UseContainerSupport -XX:+UseStringDeduplication -Xss512k -XX:+UseG1GC -XX:MaxGCPauseMillis=150 -Dpekko.coordinated-shutdown.exit-jvm=on -Dpekko.cluster.shutdown-after-unsuccessful-join-seed-nodes=180s -Dpekko.cluster.failure-detector.threshold=15.0 -Dpekko.cluster.failure-detector.expected-response-after=10s -Dpekko.cluster.failure-detector.acceptable-heartbeat-pause=60s -Dditto.cluster.sbr.auto-enable-after=0s -Dpekko.cluster.split-brain-resolver.down-all-when-unstable=off -Dditto.protocol.blocklist.0=raw-request-uri -Dditto.protocol.blocklist.1=cache-control -Dditto.protocol.blocklist.2=connection -Dditto.protocol.blocklist.3=timeout-access -Dditto.protocol.blocklist.4=accept-encoding -Dditto.protocol.blocklist.5=x-forwarded-scheme -Dditto.protocol.blocklist.6=x-forwarded-port -Dditto.protocol.blocklist.7=x-forwarded-for -Dditto.protocol.blocklist.8=forwarded=for -Dditto.protocol.blocklist.9=sec-fetch-mode -Dditto.protocol.blocklist.10=sec-fetch-site -Dditto.protocol.blocklist.11=authorization -Dditto.protocol.blocklist.12=accept-language -Dditto.protocol.blocklist.13=host -Dditto.protocol.blocklist.14=via -Dditto.protocol.blocklist.15=sec-ch-ua -Dditto.protocol.blocklist.16=sec-ch-ua-mobile -Dditto.protocol.blocklist.17=sec-ch-ua-platform -Dditto.protocol.blocklist.18=sec-fetch-dest -Dditto.protocol.blocklist.19=user-agent
 {{- end -}}
+
+{{- define "openegiz.oidc.secretName" -}}
+{{- default (printf "%s-oidc-credentials" (include "openegiz.fullname" .)) .Values.oidc.existingSecret -}}
+{{- end -}}
+
+{{- define "openegiz.keycloak.fullname" -}}
+{{- printf "%s-keycloak" (include "openegiz.fullname" .) -}}
+{{- end -}}
+
+{{- define "openegiz.keycloak.publicUrl" -}}
+{{- default (printf "http://%s.%s.svc.cluster.local:8080" (include "openegiz.keycloak.fullname" .) .Release.Namespace) .Values.oidc.keycloak.publicUrl | trimSuffix "/" -}}
+{{- end -}}
+
+{{- define "openegiz.oidc.issuer" -}}
+{{- if .Values.oidc.issuer -}}
+{{- .Values.oidc.issuer -}}
+{{- else -}}
+{{- printf "%s/realms/openegiz" (include "openegiz.keycloak.publicUrl" .) -}}
+{{- end -}}
+{{- end -}}
+
+{{- define "openegiz.grafana.rootUrl" -}}
+{{- if .Values.grafana.rootUrl -}}
+{{- .Values.grafana.rootUrl | trimSuffix "/" -}}
+{{- else if .Values.ingress.enabled -}}
+{{- printf "%s://%s" (ternary "https" "http" .Values.ingress.tls.enabled) .Values.ingress.hosts.grafana -}}
+{{- else -}}
+http://localhost:3000
+{{- end -}}
+{{- end -}}

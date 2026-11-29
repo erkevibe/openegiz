@@ -1,26 +1,32 @@
 import React from 'react';
 import { Route, Routes } from 'react-router';
-import { AppRootProps } from '@grafana/data';
-import { PluginPage } from '@grafana/runtime';
+import { AppRootProps, OrgRole } from '@grafana/data';
+import { config, PluginPage } from '@grafana/runtime';
 import { t } from '@grafana/i18n';
 
 import { ConnectionPageMode, ConnectionsPage } from 'pages/ConnectionsPage';
 import { TwinsPage, TwinsPageMode } from 'pages/TwinsPage';
 import { PoliciesPage, PoliciesPageMode } from 'pages/PoliciesPage';
 import { TypesPage, TypesPageMode } from 'pages/TypesPage';
+import { configureProxyRoutes } from 'services/FetchService';
 import { AppHeader } from './AppHeader';
 
 export const App = ({ meta }: AppRootProps) => {
+  configureProxyRoutes(meta.jsonData);
+  const canManageConnections = config.bootData.user.orgRole === OrgRole.Admin;
   const basePath = `/a/${meta.id}`;
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', minHeight: '100%' }}>
-      <AppHeader basePath={basePath} />
+      <AppHeader basePath={basePath} canManageConnections={canManageConnections} />
       <Routes>
-        {/* CONNECTIONS */}
-        <Route path="connections/new" element={<ConnectionsPage meta={meta} pageMode={ConnectionPageMode.Create} />} />
-        <Route path="connections/:id/edit" element={<ConnectionsPage meta={meta} pageMode={ConnectionPageMode.Edit} />} />
-        <Route path="connections" element={<ConnectionsPage meta={meta} pageMode={ConnectionPageMode.List} />} />
+        {canManageConnections && (
+          <>
+            <Route path="connections/new" element={<ConnectionsPage meta={meta} pageMode={ConnectionPageMode.Create} />} />
+            <Route path="connections/:id/edit" element={<ConnectionsPage meta={meta} pageMode={ConnectionPageMode.Edit} />} />
+            <Route path="connections" element={<ConnectionsPage meta={meta} pageMode={ConnectionPageMode.List} />} />
+          </>
+        )}
 
         {/* TWINS */}
         <Route path="twins/new" element={<TwinsPage meta={meta} pageMode={TwinsPageMode.Create} />} />

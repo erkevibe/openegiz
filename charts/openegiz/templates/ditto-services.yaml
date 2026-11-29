@@ -34,6 +34,10 @@ spec:
   (dict "key" "gateway"       "imageName" "ditto-gateway"       "fullname" (include "openegiz.ditto.gateway.fullname" .)       "cfg" .Values.ditto.gateway       "usesMongo" false "isGateway" true)
 -}}
 {{- range $svc := $services }}
+{{- $containerJavaOpts := $javaOpts }}
+{{- if $svc.isGateway }}
+  {{- $containerJavaOpts = printf "%s -Dditto.gateway.authentication.oauth.openid-connect-issuers.google.issuer=disabled.invalid" $javaOpts }}
+{{- end }}
 ---
 apiVersion: v1
 kind: Service
@@ -86,6 +90,16 @@ spec:
         - name: {{ $svc.imageName }}
           image: "{{ $.Values.ditto.image.registry }}/{{ $svc.imageName }}:{{ $.Values.ditto.image.tag }}"
           imagePullPolicy: {{ $.Values.ditto.image.pullPolicy }}
+          {{- if and $svc.isGateway $.Values.oidc.enabled }}
+          command: [sh, -c]
+          args:
+            - >-
+              exec java ${JVM_CMD_ARGS_ENV}
+              "-Dditto.gateway.authentication.oauth.openid-connect-issuers.oidc.issuer=${OIDC_ISSUER#*://}"
+              '-Dditto.gateway.authentication.oauth.openid-connect-issuers.oidc.auth-subjects.0=user:{{ "{{ jwt:sub }}" }}'
+              '-Dditto.gateway.authentication.oauth.openid-connect-issuers.oidc.auth-subjects.1=group:{{ printf "{{ jwt:%s }}" $.Values.oidc.groupsClaim }}'
+              ${MAIN_CLASS_ENV}
+          {{- end }}
           env:
             - name: JVM_CMD_ARGS_ENV
               value: "-Xmx{{ $svc.cfg.jvmXmx }}"
@@ -121,6 +135,12 @@ spec:
               value: {{ $.Values.mongodb.service.port | quote }}
             {{- end }}
             {{- if $svc.isGateway }}
+            {{- if $.Values.oidc.enabled }}
+            - name: OIDC_ISSUER
+              value: {{ include "openegiz.oidc.issuer" $ | quote }}
+            - name: OAUTH_PROTOCOL
+              value: {{ $.Values.oidc.dittoProtocol | quote }}
+            {{- end }}
             - name: ENABLE_PRE_AUTHENTICATION
               value: "true"
             - name: DEVOPS_SECURED
@@ -143,7 +163,7 @@ spec:
                   key: ditto-devops-password
             {{- end }}
             - name: JAVA_TOOL_OPTIONS
-              value: {{ $javaOpts | quote }}
+              value: {{ $containerJavaOpts | quote }}
           ports:
             {{- if $svc.isGateway }}
             - name: http

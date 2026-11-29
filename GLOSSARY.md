@@ -55,3 +55,15 @@ _Avoid_: Vendor zips, Grafana plugins folder
 **Offline Bundle**:
 A self-contained, checksum-verified archive containing the repository mirror, pinned container images, and OCI Helm chart required to deploy and run the platform with no internet or external registry access.
 _Avoid_: Air-gap dump, tarball backup, NAS dump
+
+**Auth Mode**:
+How Grafana users reach Eclipse Ditto and the Extended API: **Shared-Credential Auth Mode** (default; every user acts through one service credential) or **Per-User OIDC Auth Mode** (Production Profile only; each user's own OIDC token reaches Ditto, so Policies apply per user and per group).
+_Avoid_: SSO mode, auth profile, security mode
+
+**Identity Proxy**:
+The Go backend datasource shipped inside the OpenEgiz app plugin package that forwards the signed-in user's OIDC token to Ditto and the Extended API in Per-User OIDC Auth Mode, and limits Ditto Connections to Grafana Admins.
+_Avoid_: Auth proxy, token relay, gateway
+
+**Reference IdP**:
+The optional bundled Keycloak OIDC provider with demo users and groups, for local Production Profile testing and CI; shared deployments use their own OIDC issuer.
+_Avoid_: Demo Keycloak, test IdP, built-in SSO

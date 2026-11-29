@@ -1,0 +1,27 @@
+# Per-User OIDC Auth Mode (ADR-0010): the app calls the Identity Proxy datasource
+# instead of its plugin proxy routes. Mounted by docker-compose.oidc.yml.
+# The empty secureJsonData values are deliberate: they overwrite the secrets an
+# earlier Shared-Credential start stored in Grafana's database, so the legacy
+# proxy routes have no credential left. Do not delete these keys.
+apiVersion: 1
+apps:
+  - type: openegiz-app
+    org_id: 1
+    jsonData:
+      authMode: oidc
+      identityDatasourceUid: openegiz-identity
+      dittoURL: http://ditto-nginx:80
+      extendedURL: http://extended-api:8080
+      dittoUsername: ditto
+      dittoDevopsUsername: devops
+      # "Connect a device" snippets, as in provisioning/plugins/openegiz-app.yaml.
+      mqttPublicHost: $MQTT_PUBLIC_HOST
+      mqttPublicPort: $MQTT_PUBLIC_PORT
+      mqttTls: $MQTT_TLS
+      mqttAuthRequired: $MQTT_AUTH_REQUIRED
+      mqttUsername: $MQTT_USERNAME
+    secureJsonData:
+      dittoPassword: ""
+      dittoBasicAuth: ""
+      dittoDevopsPassword: ""
+      dittoDevopsBasicAuth: ""

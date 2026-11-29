@@ -88,7 +88,42 @@ put_connection() {
     fi
 }
 
-put "$DITTO_AUTH"  "$DITTO_URL/api/2/policies/default:basic_policy"                          /init/basic-policy.json
+# Per-User OIDC Policies (ADR-0010) are seeded, not enforced: administrators
+# edit their grants, and a re-run must not undo that. Create a Policy when it
+# is missing, migrate it once when it still is a shared-mode Policy (no
+# oidc:group: subject), and otherwise leave it untouched.
+seed_oidc_policy() {
+    # $1 url, $2 body file
+    attempt=1
+    while :; do
+        status=$(curl --silent --show-error --max-time 70 --output /tmp/current-policy --write-out '%{http_code}' \
+            -u "$DITTO_AUTH" "$1") || true
+        case "$status" in
+            200)
+                if grep -q '"oidc:group:' /tmp/current-policy; then
+                    echo "keep 200 GET $1 (already a Per-User OIDC Policy)"
+                    return 0
+                fi
+                put "$DITTO_AUTH" "$1" "$2"; return 0 ;;
+            404) put "$DITTO_AUTH" "$1" "$2"; return 0 ;;
+            000|408|5??)
+                if [ "$attempt" -lt 10 ]; then
+                    attempt=$((attempt + 1)); sleep 5; continue
+                fi ;;
+        esac
+        echo "FAIL $status GET $1"; cat /tmp/current-policy; echo; exit 1
+    done
+}
+
+if [ "${OIDC_ENABLED:-false}" = "true" ]; then
+    # Per-User OIDC Auth Mode: Policies grant to IdP groups (ADR-0010). The
+    # service subject keeps access, so this job and a switch back still work.
+    seed_oidc_policy "$DITTO_URL/api/2/policies/default:basic_policy"   /init/oidc/basic-policy.json
+    seed_oidc_policy "$DITTO_URL/api/2/policies/openegiz.lines:line-1"  /init/oidc/line-1-policy.json
+    seed_oidc_policy "$DITTO_URL/api/2/policies/openegiz.lines:line-2"  /init/oidc/line-2-policy.json
+else
+    put "$DITTO_AUTH"  "$DITTO_URL/api/2/policies/default:basic_policy"                          /init/basic-policy.json
+fi
 put_connection     "$DITTO_URL/api/2/connections/mosquitto-source-connection"                /init/mosquitto-source-connection.json
 put_connection     "$DITTO_URL/api/2/connections/mosquitto-plain-json-source-connection"     /init/mosquitto-plain-json-source-connection.json
 put_connection     "$DITTO_URL/api/2/connections/mosquitto-target-connection"                /init/mosquitto-target-connection.json

@@ -2,7 +2,8 @@
 #
 # Run the headless browser E2E suite against the active Compose Grafana stack
 # (Dev Profile or Production Profile) and write deterministic PNG screenshots
-# into tests/e2e/screenshots/ (or SCREENSHOT_DIR).
+# into tests/e2e/screenshots/ (or SCREENSHOT_DIR). In Per-User OIDC Auth Mode
+# (OIDC_ENABLED=true) it runs the two-user OIDC suite instead.
 #
 set -euo pipefail
 
@@ -12,8 +13,7 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
 compose_resolve_profile "${1:-}"
 
-# shellcheck disable=SC1091
-set -a; . "$ROOT/deploy/compose/.env"; set +a
+compose_load_env "$ROOT/deploy/compose/.env"
 compose_prod_base_url
 
 if [ "$PROFILE" = "prod" ]; then
@@ -35,6 +35,15 @@ export SCREENSHOT_DIR
 # Snap-packaged Chromium on Ubuntu cannot create profile locks under hidden
 # directories; ensure Playwright creates its ephemeral profile under /tmp.
 export TMPDIR="/tmp"
+
+if [ "$PROFILE" = "prod" ] && [ "${OIDC_ENABLED:-false}" = "true" ]; then
+  if [ "${OIDC_BUNDLED_IDP:-true}" != "true" ]; then
+    echo "ERROR: the OIDC browser E2E signs in as the bundled Reference IdP's users (OIDC_BUNDLED_IDP=true)." >&2
+    exit 1
+  fi
+  export DITTO_PASSWORD OIDC_ADMIN_USER_PASSWORD OIDC_ALICE_PASSWORD OIDC_BOB_PASSWORD
+  exec node "$E2E_DIR/grafana-oidc-e2e.mjs"
+fi
 
 # Operator UX suite (#73) publishes Telemetry over MQTT: the Production Profile
 # requires broker credentials, the Dev Profile allows anonymous local clients.
