@@ -2,9 +2,9 @@
 
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/img/openegiz-logo-dark.svg">
-    <source media="(prefers-color-scheme: light)" srcset="docs/img/openegiz-logo-light.svg">
-    <img src="docs/img/openegiz-logo-light.svg" alt="Логотип OpenEgiz" width="380">
+    <source media="(prefers-color-scheme: dark)" srcset="docs/img/openegiz-logo-animated-dark.svg">
+    <source media="(prefers-color-scheme: light)" srcset="docs/img/openegiz-logo-animated-light.svg">
+    <img src="docs/img/openegiz-logo-animated-light.svg" alt="Логотип OpenEgiz" width="380">
   </picture>
 </p>
 
