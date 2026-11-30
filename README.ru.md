@@ -56,9 +56,9 @@ make smoke
 <p>
   <a href="https://digitalegiz.kz">
     <picture>
-      <source media="(prefers-color-scheme: dark)" srcset="docs/img/digitalegiz-logo-dark.svg">
-      <source media="(prefers-color-scheme: light)" srcset="docs/img/digitalegiz-logo-light.svg">
-      <img src="docs/img/digitalegiz-logo-light.svg" alt="Логотип DigitalEgiz Lab" width="200">
+      <source media="(prefers-color-scheme: dark)" srcset="docs/img/digitalegiz-logo-animated-dark.svg">
+      <source media="(prefers-color-scheme: light)" srcset="docs/img/digitalegiz-logo-animated-light.svg">
+      <img src="docs/img/digitalegiz-logo-animated-light.svg" alt="Логотип DigitalEgiz Lab" width="200">
     </picture>
   </a>
 </p>
