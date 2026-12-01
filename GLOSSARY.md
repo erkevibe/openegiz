@@ -7,7 +7,7 @@ An open-source industrial digital twin platform for modeling physical assets, in
 ### Core Domain
 
 **Twin**:
-The live digital representation of a single physical asset, holding its current attributes, features, and access policy.
+The live digital representation of a single physical or planned asset, holding its current attributes, features, and access policy.
 _Avoid_: Device, thing (outside wire-protocol payloads), entity, node
 
 **Twin Type**:
@@ -67,3 +67,7 @@ _Avoid_: Auth proxy, token relay, gateway
 **Reference IdP**:
 The optional bundled Keycloak OIDC provider with demo users and groups, for local Production Profile testing and CI; shared deployments use their own OIDC issuer.
 _Avoid_: Demo Keycloak, test IdP, built-in SSO
+
+**Capability Overlay**:
+An optional, reusable layer of domain or infrastructure services composed onto the OpenEgiz core—such as an industrial gateway, a geospatial stack, or a Reference IdP—that shares the core Twin and Telemetry bus without altering core storage or services.
+_Avoid_: Sidecar hack, add-on pack, extra stack, plugin stack
