@@ -31,6 +31,8 @@ from examples.hydro.pipeline.sources import (
     ZENODO_SOURCES,
     ensure_zenodo_downloads,
 )
+from examples.hydro.pipeline.swot import run_swot_audit
+from examples.hydro.pipeline.validation import run_validation_benchmark
 
 HYDRO_ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_RAW_DIR = HYDRO_ROOT / "data" / "raw"
@@ -408,6 +410,96 @@ def _create_catalog_schema(conn: sqlite3.Connection) -> None:
             francis_count INTEGER NOT NULL,
             kaplan_count INTEGER NOT NULL
         );
+
+        CREATE TABLE validation_summary (
+            scope TEXT NOT NULL,
+            metric TEXT NOT NULL,
+            plant_count INTEGER NOT NULL,
+            matched_count INTEGER NOT NULL,
+            n_valid INTEGER NOT NULL,
+            n_evaluated INTEGER NOT NULL,
+            mae REAL,
+            mape_pct REAL,
+            bias REAL,
+            median_abs_error REAL,
+            r2 REAL,
+            PRIMARY KEY (scope, metric)
+        );
+
+        CREATE TABLE validation_residuals (
+            feature_id TEXT PRIMARY KEY,
+            name TEXT NOT NULL,
+            river_name TEXT,
+            basin_name TEXT,
+            operational_status INTEGER,
+            latitude REAL,
+            longitude REAL,
+            typology TEXT NOT NULL,
+            matched INTEGER NOT NULL,
+            match_status TEXT NOT NULL,
+            matched_segment_id INTEGER,
+            matched_backbone_id INTEGER,
+            match_distance_km REAL,
+            actual_capacity_mw REAL,
+            pred_capacity_mw REAL,
+            residual_capacity_mw REAL,
+            actual_generation_gwh REAL,
+            pred_generation_gwh REAL,
+            residual_generation_gwh REAL,
+            actual_head_m REAL,
+            pred_head_m REAL,
+            residual_head_m REAL
+        );
+
+        CREATE TABLE swot_reaches (
+            reach_id TEXT PRIMARY KEY,
+            river_name TEXT NOT NULL,
+            station_label TEXT NOT NULL,
+            basin_code TEXT NOT NULL,
+            center_lon REAL NOT NULL,
+            center_lat REAL NOT NULL,
+            pass_count INTEGER NOT NULL,
+            valid_pass_count INTEGER NOT NULL,
+            first_obs_utc TEXT,
+            last_obs_utc TEXT,
+            mean_wse_m REAL,
+            min_wse_m REAL,
+            max_wse_m REAL,
+            mean_width_m REAL,
+            mean_slope REAL,
+            data_source TEXT NOT NULL,
+            geom_wkt TEXT NOT NULL
+        );
+
+        CREATE TABLE swot_observations (
+            reach_id TEXT NOT NULL,
+            time_str TEXT NOT NULL,
+            wse_m REAL NOT NULL,
+            width_m REAL,
+            slope REAL,
+            PRIMARY KEY (reach_id, time_str)
+        );
+
+        CREATE TABLE swot_blind_zones (
+            zone_id TEXT PRIMARY KEY,
+            name_en TEXT NOT NULL,
+            name_kz TEXT NOT NULL,
+            basin_code TEXT NOT NULL,
+            reason TEXT NOT NULL,
+            segment_count INTEGER NOT NULL,
+            candidate_site_count INTEGER NOT NULL,
+            geom_wkt TEXT NOT NULL
+        );
+
+        CREATE TABLE swot_site_audit (
+            entity_kind TEXT NOT NULL,
+            entity_id TEXT NOT NULL,
+            blind_zone INTEGER NOT NULL,
+            blind_zone_reason TEXT,
+            reach_id TEXT,
+            distance_km REAL,
+            PRIMARY KEY (entity_kind, entity_id)
+        );
         """
     )
 
@@ -465,6 +557,7 @@ def write_catalog_sqlite(
     plants: list[ExistingPlant],
     output_path: Path,
     source_mode: str,
+    online_swot: bool = False,
 ) -> dict[str, Any]:
     """Run cascade DP optimization for all 3 profiles and write compact SQLite catalog."""
     output_path.parent.mkdir(parents=True, exist_ok=True)
@@ -617,12 +710,112 @@ def write_catalog_sqlite(
             ),
         )
 
+    # 68-plant ground-truth validation & NASA SWOT Hydrocron audit (#88)
+    validation_report = run_validation_benchmark(segments, plants)
+    all_sites_flat = [s for p in OPTIMIZATION_PROFILES for s in sites_by_profile[p]]
+    swot_audit = run_swot_audit(
+        segments=segments,
+        sites=all_sites_flat,
+        plants=plants,
+        online=online_swot,
+    )
+
+    val_summary_rows = []
+    for scope, scope_data in validation_report["summary"].items():
+        for metric_name in ("capacity_mw", "annual_generation_gwh", "hydraulic_head_m"):
+            m = scope_data[metric_name]
+            val_summary_rows.append(
+                (
+                    scope,
+                    metric_name,
+                    scope_data["plant_count"],
+                    scope_data["matched_count"],
+                    m["n_valid"],
+                    m["n_evaluated"],
+                    m["mae"],
+                    m["mape_pct"],
+                    m["bias"],
+                    m["median_abs_error"],
+                    m["r2"],
+                )
+            )
+    conn.executemany(
+        "INSERT INTO validation_summary VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        val_summary_rows,
+    )
+
+    conn.executemany(
+        """
+        INSERT INTO validation_residuals VALUES (
+            ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
+        )
+        """,
+        [
+            (
+                r["feature_id"], r["name"], r["river_name"], r["basin_name"],
+                r["operational_status"], r["latitude"], r["longitude"], r["typology"],
+                1 if r["matched"] else 0, r["match_status"], r["matched_segment_id"],
+                r["matched_backbone_id"], r["match_distance_km"],
+                r["actual_capacity_mw"], r["pred_capacity_mw"], r["residual_capacity_mw"],
+                r["actual_generation_gwh"], r["pred_generation_gwh"], r["residual_generation_gwh"],
+                r["actual_head_m"], r["pred_head_m"], r["residual_head_m"],
+            )
+            for r in validation_report["residuals"]
+        ],
+    )
+
+    conn.executemany(
+        """
+        INSERT INTO swot_reaches VALUES (
+            ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
+        )
+        """,
+        [
+            (
+                r["reach_id"], r["river_name"], r["station_label"], r["basin_code"],
+                r["center_lon"], r["center_lat"], r["pass_count"], r["valid_pass_count"],
+                r["first_obs_utc"], r["last_obs_utc"], r["mean_wse_m"], r["min_wse_m"],
+                r["max_wse_m"], r["mean_width_m"], r["mean_slope"], r["data_source"],
+                r["geom_wkt"],
+            )
+            for r in swot_audit["reaches"]
+        ],
+    )
+    conn.executemany(
+        "INSERT OR REPLACE INTO swot_observations VALUES (?, ?, ?, ?, ?)",
+        [
+            (o["reach_id"], o["time_str"], o["wse_m"], o["width_m"], o["slope"])
+            for o in swot_audit["observations"]
+        ],
+    )
+    conn.executemany(
+        "INSERT INTO swot_blind_zones VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+        [
+            (
+                z["zone_id"], z["name_en"], z["name_kz"], z["basin_code"],
+                z["reason"], z["segment_count"], z["candidate_site_count"], z["geom_wkt"],
+            )
+            for z in swot_audit["blind_zones"]
+        ],
+    )
+    conn.executemany(
+        "INSERT OR REPLACE INTO swot_site_audit VALUES (?, ?, ?, ?, ?, ?)",
+        [
+            (
+                a["entity_kind"], a["entity_id"], 1 if a["blind_zone"] else 0,
+                a["blind_zone_reason"], a["reach_id"], a["distance_km"],
+            )
+            for a in swot_audit["site_audits"]
+        ],
+    )
+
     conn.executescript(
         """
         CREATE INDEX idx_segments_backbone ON river_segments(backbone_id, backbone_seq);
         CREATE INDEX idx_sites_profile_backbone ON candidate_sites(profile, backbone_id, cascade_order);
         CREATE INDEX idx_sites_profile_energy ON candidate_sites(profile, annual_energy_gwh DESC);
         CREATE INDEX idx_site_segments_site ON candidate_site_segments(site_id);
+        CREATE INDEX idx_swot_obs_reach ON swot_observations(reach_id, time_str);
         """
     )
     conn.commit()
@@ -636,6 +829,11 @@ def write_catalog_sqlite(
         "backbone_count": len(by_backbone),
         "existing_plant_count": len(plants),
         "profiles": profile_summaries,
+        "validation": {
+            "completeness": validation_report["completeness"],
+            "summary": validation_report["summary"],
+        },
+        "swot": swot_audit["summary"],
     }
 
 
@@ -643,10 +841,17 @@ def build_catalog_from_gpkg(
     boku_gpkg: Path,
     hpca_gpkg: Path,
     output_path: Path,
+    online_swot: bool = False,
 ) -> dict[str, Any]:
     segments = load_segments_from_gpkg(boku_gpkg)
     plants = load_existing_plants_from_gpkg(hpca_gpkg)
-    return write_catalog_sqlite(segments, plants, output_path, source_mode="zenodo")
+    return write_catalog_sqlite(
+        segments,
+        plants,
+        output_path,
+        source_mode="zenodo",
+        online_swot=online_swot,
+    )
 
 
 def build_catalog_from_fixture(
@@ -721,6 +926,11 @@ def main(argv: list[str] | None = None) -> int:
         help="Use existing GeoPackages in --raw-dir without contacting Zenodo.",
     )
     parser.add_argument(
+        "--online-swot",
+        action="store_true",
+        help="Query live NASA SWOT Hydrocron API during build (degrades gracefully if offline).",
+    )
+    parser.add_argument(
         "--verify",
         action="store_true",
         help="Run hard invariant checks on the generated catalog.",
@@ -737,7 +947,12 @@ def main(argv: list[str] | None = None) -> int:
             paths = ensure_zenodo_downloads(args.raw_dir)
             boku_path = paths["boku_hydro4u"]
             hpca_path = paths["hp_ca"]
-        summary = build_catalog_from_gpkg(boku_path, hpca_path, args.output)
+        summary = build_catalog_from_gpkg(
+            boku_path,
+            hpca_path,
+            args.output,
+            online_swot=args.online_swot,
+        )
 
     print(json.dumps(summary, indent=2))
 

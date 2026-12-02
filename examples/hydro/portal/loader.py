@@ -223,6 +223,107 @@ CREATE TABLE IF NOT EXISTS candidate_site_segments (
 
 CREATE INDEX IF NOT EXISTS idx_candidate_site_segments_site
     ON candidate_site_segments (site_id);
+
+CREATE TABLE IF NOT EXISTS validation_summary (
+    scope TEXT NOT NULL,
+    metric TEXT NOT NULL,
+    plant_count INTEGER NOT NULL,
+    matched_count INTEGER NOT NULL,
+    n_valid INTEGER NOT NULL,
+    n_evaluated INTEGER NOT NULL,
+    mae DOUBLE PRECISION,
+    mape_pct DOUBLE PRECISION,
+    bias DOUBLE PRECISION,
+    median_abs_error DOUBLE PRECISION,
+    r2 DOUBLE PRECISION,
+    PRIMARY KEY (scope, metric)
+);
+
+CREATE TABLE IF NOT EXISTS validation_residuals (
+    feature_id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    river_name TEXT,
+    basin_name TEXT,
+    operational_status INTEGER,
+    latitude DOUBLE PRECISION,
+    longitude DOUBLE PRECISION,
+    typology TEXT NOT NULL,
+    matched INTEGER NOT NULL,
+    match_status TEXT NOT NULL,
+    matched_segment_id INTEGER,
+    matched_backbone_id INTEGER,
+    match_distance_km DOUBLE PRECISION,
+    actual_capacity_mw DOUBLE PRECISION,
+    pred_capacity_mw DOUBLE PRECISION,
+    residual_capacity_mw DOUBLE PRECISION,
+    actual_generation_gwh DOUBLE PRECISION,
+    pred_generation_gwh DOUBLE PRECISION,
+    residual_generation_gwh DOUBLE PRECISION,
+    actual_head_m DOUBLE PRECISION,
+    pred_head_m DOUBLE PRECISION,
+    residual_head_m DOUBLE PRECISION
+);
+
+CREATE TABLE IF NOT EXISTS swot_reaches (
+    reach_id TEXT PRIMARY KEY,
+    river_name TEXT NOT NULL,
+    station_label TEXT NOT NULL,
+    basin_code TEXT NOT NULL,
+    center_lon DOUBLE PRECISION NOT NULL,
+    center_lat DOUBLE PRECISION NOT NULL,
+    pass_count INTEGER NOT NULL,
+    valid_pass_count INTEGER NOT NULL,
+    first_obs_utc TEXT,
+    last_obs_utc TEXT,
+    mean_wse_m DOUBLE PRECISION,
+    min_wse_m DOUBLE PRECISION,
+    max_wse_m DOUBLE PRECISION,
+    mean_width_m DOUBLE PRECISION,
+    mean_slope DOUBLE PRECISION,
+    data_source TEXT NOT NULL,
+    geom geometry(LineString, 4326) NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_swot_reaches_geom
+    ON swot_reaches USING GIST (geom);
+CREATE INDEX IF NOT EXISTS idx_swot_reaches_basin
+    ON swot_reaches (basin_code);
+
+CREATE TABLE IF NOT EXISTS swot_observations (
+    reach_id TEXT NOT NULL,
+    time_str TEXT NOT NULL,
+    wse_m DOUBLE PRECISION NOT NULL,
+    width_m DOUBLE PRECISION,
+    slope DOUBLE PRECISION,
+    PRIMARY KEY (reach_id, time_str)
+);
+
+CREATE INDEX IF NOT EXISTS idx_swot_observations_reach
+    ON swot_observations (reach_id, time_str);
+
+CREATE TABLE IF NOT EXISTS swot_blind_zones (
+    zone_id TEXT PRIMARY KEY,
+    name_en TEXT NOT NULL,
+    name_kz TEXT NOT NULL,
+    basin_code TEXT NOT NULL,
+    reason TEXT NOT NULL,
+    segment_count INTEGER NOT NULL,
+    candidate_site_count INTEGER NOT NULL,
+    geom geometry(Polygon, 4326) NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_swot_blind_zones_geom
+    ON swot_blind_zones USING GIST (geom);
+
+CREATE TABLE IF NOT EXISTS swot_site_audit (
+    entity_kind TEXT NOT NULL,
+    entity_id TEXT NOT NULL,
+    blind_zone INTEGER NOT NULL,
+    blind_zone_reason TEXT,
+    reach_id TEXT,
+    distance_km DOUBLE PRECISION,
+    PRIMARY KEY (entity_kind, entity_id)
+);
 """
 
 
@@ -350,6 +451,15 @@ def extract_loader_payloads(sqlite_path: Path) -> dict[str, list[dict[str, Any]]
             )
 
         site_segments = [dict(r) for r in conn.execute("SELECT * FROM candidate_site_segments")]
+
+        def _safe_rows(table_name: str) -> list[dict[str, Any]]:
+            exists = conn.execute(
+                "SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", (table_name,)
+            ).fetchone()
+            if not exists:
+                return []
+            return [dict(r) for r in conn.execute(f"SELECT * FROM {table_name}")]
+
         return {
             "catalog_metadata": metadata,
             "profile_summaries": summaries,
@@ -358,6 +468,12 @@ def extract_loader_payloads(sqlite_path: Path) -> dict[str, list[dict[str, Any]]
             "candidate_sites": sites,
             "candidate_site_curtains": curtains,
             "candidate_site_segments": site_segments,
+            "validation_summary": _safe_rows("validation_summary"),
+            "validation_residuals": _safe_rows("validation_residuals"),
+            "swot_reaches": _safe_rows("swot_reaches"),
+            "swot_observations": _safe_rows("swot_observations"),
+            "swot_blind_zones": _safe_rows("swot_blind_zones"),
+            "swot_site_audit": _safe_rows("swot_site_audit"),
         }
     finally:
         conn.close()
@@ -434,7 +550,13 @@ def load_sqlite_to_postgis(sqlite_path: Path, dsn: str) -> dict[str, int]:
                         candidate_site_curtains,
                         candidate_sites,
                         existing_plants,
-                        river_segments
+                        river_segments,
+                        validation_summary,
+                        validation_residuals,
+                        swot_observations,
+                        swot_reaches,
+                        swot_blind_zones,
+                        swot_site_audit
                     """
                 )
 
@@ -644,6 +766,99 @@ def load_sqlite_to_postgis(sqlite_path: Path, dsn: str) -> dict[str, int]:
                         copy.write_row(tuple(r))
                         seg_link_count += 1
 
+                # 7. Validation & NASA SWOT tables (#88)
+                def _has_sqlite_table(name: str) -> bool:
+                    return (
+                        src.execute(
+                            "SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", (name,)
+                        ).fetchone()
+                        is not None
+                    )
+
+                val_res_count = 0
+                if _has_sqlite_table("validation_summary"):
+                    val_sum_cols = (
+                        "scope, metric, plant_count, matched_count, n_valid, n_evaluated, "
+                        "mae, mape_pct, bias, median_abs_error, r2"
+                    )
+                    with cur.copy(f"COPY validation_summary ({val_sum_cols}) FROM STDIN") as copy:
+                        for r in src.execute(f"SELECT {val_sum_cols} FROM validation_summary"):
+                            copy.write_row(tuple(r))
+
+                if _has_sqlite_table("validation_residuals"):
+                    val_res_cols = (
+                        "feature_id, name, river_name, basin_name, operational_status, "
+                        "latitude, longitude, typology, matched, match_status, "
+                        "matched_segment_id, matched_backbone_id, match_distance_km, "
+                        "actual_capacity_mw, pred_capacity_mw, residual_capacity_mw, "
+                        "actual_generation_gwh, pred_generation_gwh, residual_generation_gwh, "
+                        "actual_head_m, pred_head_m, residual_head_m"
+                    )
+                    with cur.copy(f"COPY validation_residuals ({val_res_cols}) FROM STDIN") as copy:
+                        for r in src.execute(f"SELECT {val_res_cols} FROM validation_residuals"):
+                            copy.write_row(tuple(r))
+                            val_res_count += 1
+
+                swot_reach_count = 0
+                if _has_sqlite_table("swot_reaches"):
+                    swot_cols = (
+                        "reach_id, river_name, station_label, basin_code, center_lon, center_lat, "
+                        "pass_count, valid_pass_count, first_obs_utc, last_obs_utc, "
+                        "mean_wse_m, min_wse_m, max_wse_m, mean_width_m, mean_slope, "
+                        "data_source, geom"
+                    )
+                    with cur.copy(f"COPY swot_reaches ({swot_cols}) FROM STDIN") as copy:
+                        for r in src.execute("SELECT * FROM swot_reaches"):
+                            copy.write_row(
+                                (
+                                    r["reach_id"], r["river_name"], r["station_label"],
+                                    r["basin_code"], r["center_lon"], r["center_lat"],
+                                    r["pass_count"], r["valid_pass_count"],
+                                    r["first_obs_utc"], r["last_obs_utc"],
+                                    r["mean_wse_m"], r["min_wse_m"], r["max_wse_m"],
+                                    r["mean_width_m"], r["mean_slope"], r["data_source"],
+                                    f"SRID=4326;{r['geom_wkt']}",
+                                )
+                            )
+                            swot_reach_count += 1
+
+                swot_obs_count = 0
+                if _has_sqlite_table("swot_observations"):
+                    with cur.copy(
+                        "COPY swot_observations (reach_id, time_str, wse_m, width_m, slope) FROM STDIN"
+                    ) as copy:
+                        for r in src.execute(
+                            "SELECT reach_id, time_str, wse_m, width_m, slope FROM swot_observations"
+                        ):
+                            copy.write_row(tuple(r))
+                            swot_obs_count += 1
+
+                swot_bz_count = 0
+                if _has_sqlite_table("swot_blind_zones"):
+                    bz_cols = (
+                        "zone_id, name_en, name_kz, basin_code, reason, "
+                        "segment_count, candidate_site_count, geom"
+                    )
+                    with cur.copy(f"COPY swot_blind_zones ({bz_cols}) FROM STDIN") as copy:
+                        for r in src.execute("SELECT * FROM swot_blind_zones"):
+                            copy.write_row(
+                                (
+                                    r["zone_id"], r["name_en"], r["name_kz"], r["basin_code"],
+                                    r["reason"], r["segment_count"], r["candidate_site_count"],
+                                    f"SRID=4326;{r['geom_wkt']}",
+                                )
+                            )
+                            swot_bz_count += 1
+
+                if _has_sqlite_table("swot_site_audit"):
+                    with cur.copy(
+                        "COPY swot_site_audit (entity_kind, entity_id, blind_zone, blind_zone_reason, reach_id, distance_km) FROM STDIN"
+                    ) as copy:
+                        for r in src.execute(
+                            "SELECT entity_kind, entity_id, blind_zone, blind_zone_reason, reach_id, distance_km FROM swot_site_audit"
+                        ):
+                            copy.write_row(tuple(r))
+
                 # Restore preserved Twin links
                 cur.execute(
                     """
@@ -668,6 +883,9 @@ def load_sqlite_to_postgis(sqlite_path: Path, dsn: str) -> dict[str, int]:
                     ANALYZE candidate_sites;
                     ANALYZE candidate_site_curtains;
                     ANALYZE candidate_site_segments;
+                    ANALYZE swot_reaches;
+                    ANALYZE swot_blind_zones;
+                    ANALYZE validation_residuals;
                     """
                 )
             pg.commit()
@@ -680,6 +898,10 @@ def load_sqlite_to_postgis(sqlite_path: Path, dsn: str) -> dict[str, int]:
             "candidate_site_segments": seg_link_count,
             "profile_summaries": len(summary_rows),
             "catalog_metadata": len(meta_rows),
+            "validation_residuals": val_res_count,
+            "swot_reaches": swot_reach_count,
+            "swot_observations": swot_obs_count,
+            "swot_blind_zones": swot_bz_count,
         }
     finally:
         src.close()

@@ -14,6 +14,7 @@ import { initI18n, onLangChange, setLang, t } from './i18n.js';
 import { HydroMap } from './map.js';
 import { HydroPassport } from './passport.js';
 import { HydroCadProfile } from './profile.js';
+import { initValidationAndSwot } from './validation.js';
 
 const state = {
   summary: null,
@@ -244,6 +245,12 @@ async function bootstrap() {
   document.getElementById('toggle-curtains')?.addEventListener('change', (e) => {
     hydroMap.setLayerVisibility({ showCurtains: e.target.checked });
   });
+  document.getElementById('toggle-swot-reaches')?.addEventListener('change', (e) => {
+    hydroMap.setLayerVisibility({ showSwotReaches: e.target.checked });
+  });
+  document.getElementById('toggle-blind-zones')?.addEventListener('change', (e) => {
+    hydroMap.setLayerVisibility({ showBlindZones: e.target.checked });
+  });
 
   document.getElementById('btn-reset-filters')?.addEventListener('click', () => {
     state.filters.basin = '';
@@ -307,6 +314,7 @@ async function bootstrap() {
     selectBackbone,
   };
 
+  initValidationAndSwot();
   await refreshFilteredData();
 }
 

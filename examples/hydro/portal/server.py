@@ -112,6 +112,21 @@ def create_stdlib_server(
 
             self._serve_static(path)
 
+        def do_POST(self) -> None:  # noqa: N802
+            parsed = urllib.parse.urlsplit(self.path)
+            path = parsed.path
+            length = int(self.headers.get("Content-Length") or 0)
+            raw_body = self.rfile.read(length) if length > 0 else b""
+            try:
+                body = json.loads(raw_body.decode("utf-8")) if raw_body else {}
+            except (UnicodeDecodeError, json.JSONDecodeError):
+                body = {}
+            api_resp = service.dispatch_api_post(path, body)
+            if api_resp is not None:
+                self._send_json(api_resp.status, api_resp.body)
+                return
+            self._send_json(404, {"error": f"POST route '{path}' not found"})
+
         def log_message(self, format: str, *args: object) -> None:  # noqa: A002
             return
 
