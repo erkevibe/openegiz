@@ -1,4 +1,4 @@
-.PHONY: up up-prod down ps logs smoke e2e-ui test-extended-api clean example-mine example-mine-stop example-opcua example-opcua-stop verify-opcua-gateway example-hydro example-hydro-stop hydro-data install upgrade uninstall status endpoints upload-build generate-data copy-build unity-demo check-secrets helm-smoke lint
+.PHONY: up up-prod down ps logs smoke e2e-ui e2e-hydro test-extended-api clean example-mine example-mine-stop example-opcua example-opcua-stop verify-opcua-gateway example-hydro example-hydro-stop hydro-data install upgrade uninstall status endpoints upload-build generate-data copy-build unity-demo check-secrets helm-smoke lint
 
 # ---------------------------------------------------------------------------
 # Docker Compose deployment (local development, production, and CI): deploy/compose/
@@ -92,6 +92,10 @@ test-extended-api:
 ## (in Per-User OIDC Auth Mode: the two-user OIDC suite)
 e2e-ui:
 	@bash scripts/compose-e2e-ui.sh
+
+## Headless Playwright browser E2E check of the Hydro Portal (3D Map, CAD profile, Three.js cutaway, Validation Lab, EN/KZ)
+e2e-hydro:
+	@bash scripts/compose-e2e-hydro.sh
 
 ## Run the Example Mine (twins + haul-cycle simulator + Grafana dashboard) on the compose stack
 example-mine: $(if $(wildcard $(PROD_MARKER)),up-prod,up)

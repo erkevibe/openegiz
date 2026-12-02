@@ -24,7 +24,7 @@ make example-mine
 make smoke
 ```
 
-`make up` starts the Dev Profile on `127.0.0.1`. On the first run it writes generated credentials to `deploy/compose/.env` and builds the Extended API and Plugin Bundle from source. Open Grafana at `http://localhost:3000` with the printed `admin` login. Find the mine dashboard under **Dashboards → OpenEgiz Examples → Example Mine** and its Twins under **OpenEgiz → Twins**. Run `make generate-data` for the smaller [Example Oven](examples/oven/).
+`make up` starts the Dev Profile on `127.0.0.1`. On the first run it writes generated credentials to `deploy/compose/.env` and builds the Extended API and Plugin Bundle from source. Open Grafana at `http://localhost:3000` with the printed `admin` login. Find the mine dashboard under **Dashboards → OpenEgiz Examples → Example Mine** and its Twins under **OpenEgiz → Twins**. Run `make generate-data` for the smaller [Example Oven](examples/oven/), or `make example-hydro` for the Kazakhstan geospatial hydropower atlas ([Example Hydro](examples/hydro/)).
 
 `make down` stops the stack and retains data. `make clean` deletes the Compose volumes and generated credentials.
 

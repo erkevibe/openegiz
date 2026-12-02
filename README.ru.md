@@ -24,7 +24,7 @@ make example-mine
 make smoke
 ```
 
-`make up` запускает профиль разработки на `127.0.0.1`. При первом запуске команда сохраняет сгенерированные пароли в `deploy/compose/.env` и собирает Extended API и пакет плагинов Grafana из исходников. Откройте Grafana по адресу `http://localhost:3000` и войдите под именем `admin` с паролем, который напечатала команда. Дашборд рудника находится в **Dashboards → OpenEgiz Examples → Example Mine**, а его двойники — в **OpenEgiz → Twins**. Команда `make generate-data` запускает более простой [пример с печами](examples/oven/).
+`make up` запускает профиль разработки на `127.0.0.1`. При первом запуске команда сохраняет сгенерированные пароли в `deploy/compose/.env` и собирает Extended API и пакет плагинов Grafana из исходников. Откройте Grafana по адресу `http://localhost:3000` и войдите под именем `admin` с паролем, который напечатала команда. Дашборд рудника находится в **Dashboards → OpenEgiz Examples → Example Mine**, а его двойники — в **OpenEgiz → Twins**. Команда `make generate-data` запускает более простой [пример с печами](examples/oven/), а `make example-hydro` — геопространственный гидроэнергетический атлас Казахстана ([Example Hydro](examples/hydro/README.ru.md)).
 
 `make down` останавливает платформу и сохраняет данные. `make clean` удаляет тома Compose и сгенерированные пароли.
 

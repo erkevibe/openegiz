@@ -60,8 +60,9 @@ function updateKpiStrip(summary, sitesResp) {
       : `${gwh.toFixed(1)} ${t('unit.gwh_yr')}`;
 
   const badge = document.getElementById('tile-mode-badge');
-  badge.textContent =
-    summary?.tiles_mode === 'martin' ? t('stats.tiles_martin') : t('stats.tiles_fallback');
+  const tileKey = summary?.tiles_mode === 'martin' ? 'stats.tiles_martin' : 'stats.tiles_fallback';
+  badge.setAttribute('data-i18n', tileKey);
+  badge.textContent = t(tileKey);
 }
 
 function renderBackboneList(onSelectBackbone) {

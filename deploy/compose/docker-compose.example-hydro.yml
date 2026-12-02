@@ -24,14 +24,15 @@ services:
     command:
       - python
       - -c
-      - >-
-        import os; from pathlib import Path;
-        from examples.hydro.pipeline.build import build_catalog_from_fixture;
-        from examples.hydro.portal.loader import load_sqlite_to_postgis;
-        p = Path(os.environ.get("HYDRO_CATALOG_SQLITE", "/app/examples/hydro/data/catalog.sqlite"));
+      - |
+        import os
+        from pathlib import Path
+        from examples.hydro.pipeline.build import build_catalog_from_fixture
+        from examples.hydro.portal.loader import load_sqlite_to_postgis
+        p = Path(os.environ.get("HYDRO_CATALOG_SQLITE", "/app/examples/hydro/data/catalog.sqlite"))
         if not p.is_file():
-          p = Path("/tmp/hydro_fixture_catalog.sqlite");
-          build_catalog_from_fixture(Path("/app/examples/hydro/fixtures/kazakhstan_fixture.json"), p);
+            p = Path("/tmp/hydro_fixture_catalog.sqlite")
+            build_catalog_from_fixture(Path("/app/examples/hydro/fixtures/kazakhstan_fixture.json"), p)
         print(load_sqlite_to_postgis(p, os.environ["POSTGIS_DSN"]))
     environment:
       POSTGIS_DSN: postgres://${POSTGIS_USER:-openegiz_geo}:${POSTGIS_PASSWORD:?run make up to generate .env}@postgis:5432/${POSTGIS_DB:-openegiz_geo}

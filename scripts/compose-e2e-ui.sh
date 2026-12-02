@@ -56,3 +56,7 @@ fi
 
 node "$E2E_DIR/grafana-e2e.mjs"
 node "$E2E_DIR/operator-ux-e2e.mjs"
+if [ "$PROFILE" != "prod" ] && [ -f "$ROOT/deploy/compose/.example-hydro" ]; then
+  HYDRO_PORTAL_URL="${HYDRO_PORTAL_URL:-http://127.0.0.1:${HYDRO_PORTAL_PORT:-8088}}" \
+    node "$E2E_DIR/hydro-e2e.mjs"
+fi
