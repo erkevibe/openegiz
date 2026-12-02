@@ -1133,9 +1133,9 @@ class PostgisHydroRepository:
         if filters.strict_only:
             clauses.append("cs.strict_boku_eligible = 1")
         if filters.swot_visibility == "observed":
-            clauses.append("COALESCE(ssa.blind_zone, TRUE) = FALSE")
+            clauses.append("COALESCE(ssa.blind_zone, 1) = 0")
         elif filters.swot_visibility == "blind_zone":
-            clauses.append("COALESCE(ssa.blind_zone, TRUE) = TRUE")
+            clauses.append("COALESCE(ssa.blind_zone, 1) = 1")
         if filters.backbone_id is not None:
             clauses.append("cs.backbone_id = %s")
             params.append(filters.backbone_id)
@@ -1152,7 +1152,7 @@ class PostgisHydroRepository:
             "cs.dist2population_km, cs.strict_boku_eligible, cs.capex_usd, cs.capex_per_kw, cs.opex_usd_yr, "
             "cs.wacc, cs.lifetime_yr, cs.lcoe_usd_mwh, cs.tariff_usd_mwh, cs.simple_payback_yr, "
             "cs.is_prefeasibility_estimate, cs.economics_basis, cs.thing_id, "
-            "COALESCE(ssa.blind_zone, TRUE) AS swot_blind_zone"
+            "COALESCE(ssa.blind_zone, 1) AS swot_blind_zone"
         )
         join_sql = (
             "LEFT JOIN swot_site_audit ssa "
