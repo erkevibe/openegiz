@@ -112,6 +112,10 @@ if [ -f "$ENV_FILE" ]; then
   append_if_missing TIMESCALEDB_PASSWORD "$(rand 32)" && added=1 || true
   append_if_missing TELEMETRY_WRITER_PASSWORD "$(rand)" && added=1 || true
   append_if_missing TELEMETRY_READER_PASSWORD "$(rand)" && added=1 || true
+  # Geospatial Capability Overlay (ADR-0011): PostGIS + Martin MVT tile server.
+  append_if_missing POSTGIS_PORT 5433 && added=1 || true
+  append_if_missing POSTGIS_PASSWORD "$(rand 32)" && added=1 || true
+  append_if_missing MARTIN_PORT 3001 && added=1 || true
   append_oidc_defaults
   if [ "$added" -eq 1 ] || [ "$oidc_added" -eq 1 ]; then
     echo "Updated $ENV_FILE with missing settings (Production Profile, Telemetry storage)."
@@ -139,9 +143,11 @@ DITTO_PORT=8080
 EXTENDED_API_PORT=8085
 UNITY_PORT=8090
 TIMESCALEDB_PORT=5432
+POSTGIS_PORT=5433
+MARTIN_PORT=3001
 MQTT_PORT=1883
 
-# --- credentials (grafana admin, ditto ditto/devops, timescaledb, mqtt) ----
+# --- credentials (grafana admin, ditto ditto/devops, timescaledb, postgis, mqtt) ----
 GRAFANA_ADMIN_PASSWORD=$(rand)
 DITTO_PASSWORD=${ditto_password}
 DITTO_DEVOPS_PASSWORD=${devops_password}
@@ -150,6 +156,7 @@ DITTO_DEVOPS_BASIC_AUTH=$(b64 "devops:${devops_password}")
 TIMESCALEDB_PASSWORD=$(rand 32)
 TELEMETRY_WRITER_PASSWORD=$(rand)
 TELEMETRY_READER_PASSWORD=$(rand)
+POSTGIS_PASSWORD=$(rand 32)
 
 # --- Production Profile (make up-prod) -------------------------------------
 # OPENEGIZ_DOMAIN: hostname served by Caddy (localhost or a public/private DNS
