@@ -1143,6 +1143,14 @@ body {
 }
 
 .val-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  border-bottom: 1px solid var(--line-crisp);
+  padding-bottom: 10px;
+}
+
 /* OpenEgiz Digital Twin Extension Panel & Workspace (#90) */
 .twin-card {
   display: flex;
@@ -1633,6 +1641,14 @@ body {
   width: 100%;
   height: auto;
   display: block;
+}
+
+.twin-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+
 .twin-table th,
 .twin-table td {
   padding: 8px 10px;

@@ -183,9 +183,10 @@ def create_fastapi_app(
                 content={"error": f"Martin proxy upstream error: {exc}"},
             )
 
+        # httpx automatically decompresses gzip/br responses into `upstream.content`,
+        # so forwarding `Content-Encoding` would cause browsers to fail with
+        # ERR_CONTENT_DECODING_FAILED.
         headers: dict[str, str] = {"Cache-Control": "public, max-age=300"}
-        if "content-encoding" in upstream.headers:
-            headers["Content-Encoding"] = upstream.headers["content-encoding"]
         return Response(
             content=upstream.content,
             status_code=upstream.status_code,

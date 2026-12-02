@@ -22,14 +22,14 @@ function findChromiumExecutable() {
   return undefined;
 }
 
-export async function launchChromium() {
+export async function launchChromium(extraArgs = []) {
   const executablePath = findChromiumExecutable();
   console.log(`Chromium binary:    ${executablePath || '(playwright default)'}`);
   return chromium.launch({
     headless: true,
     executablePath,
     env: executablePath && executablePath.includes('snap') ? { ...process.env, TMPDIR: '/tmp' } : undefined,
-    args: ['--no-sandbox', '--disable-setuid-sandbox', '--disable-dev-shm-usage'],
+    args: ['--no-sandbox', '--disable-setuid-sandbox', '--disable-dev-shm-usage', ...extraArgs],
   });
 }
 

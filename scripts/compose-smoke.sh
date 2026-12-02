@@ -54,6 +54,7 @@ fi
 
 THING="org.openegiz:smoke-test-$(python3 -c 'import uuid; print(uuid.uuid4().hex)')"
 OVEN_CLEANUP=()
+HYDRO_CLEANUP=()
 FAILED=0
 
 pass() { printf '  \033[32mok\033[0m    %s\n' "$1"; }
@@ -161,6 +162,11 @@ cleanup() {
   curl ${CURL_TLS_ARGS[@]+"${CURL_TLS_ARGS[@]}"} -s -o /dev/null -u "ditto:$DITTO_PASSWORD" -X DELETE "$DITTO/api/2/things/$THING" || true
   for oven_id in ${OVEN_CLEANUP[@]+"${OVEN_CLEANUP[@]}"}; do
     curl ${CURL_TLS_ARGS[@]+"${CURL_TLS_ARGS[@]}"} -s -o /dev/null -u "ditto:$DITTO_PASSWORD" -X DELETE "$DITTO/api/2/things/$oven_id" || true
+  done
+  for hydro_id in ${HYDRO_CLEANUP[@]+"${HYDRO_CLEANUP[@]}"}; do
+    curl ${CURL_TLS_ARGS[@]+"${CURL_TLS_ARGS[@]}"} -s -o /dev/null -u "ditto:$DITTO_PASSWORD" -X DELETE "$DITTO/api/2/things/$hydro_id" || true
+    "${COMPOSE[@]}" -f "$ROOT/deploy/compose/docker-compose.geo.yml" exec -T postgis \
+      sh -c 'psql -U "${POSTGRES_USER:-openegiz_geo}" -d "${POSTGRES_DB:-openegiz_geo}" -XAtc "UPDATE candidate_sites SET thing_id = NULL WHERE thing_id = '\''$1'\''"' _ "$hydro_id" >/dev/null 2>&1 || true
   done
   [ -n "$CA_CERT" ] && rm -f "$CA_CERT" || true
   [ -n "${OIDC_TMP:-}" ] && rm -rf "$OIDC_TMP" || true
@@ -379,6 +385,99 @@ if "${COMPOSE[@]}" ps -a --format '{{.Service}}' 2>/dev/null | grep -qx mine-set
     check_ditto "Twins UI lists the Example Mine twins for alice" curl_grep 'org.openegiz.mine:truck-01' -b "$OIDC_TMP/jar-alice" "$IDENTITY/ditto/$mine_search"
   fi
   check "dashboard provisioned" curl_get -u "admin:$GRAFANA_ADMIN_PASSWORD" "$GRAFANA/api/dashboards/uid/openegiz-example-mine"
+fi
+
+if [ -f "$ROOT/deploy/compose/.example-hydro" ] || \
+   docker ps -a --format '{{.Names}}' | grep -q "^${PROJECT}-hydro-portal-"; then
+  echo "Example Hydro"
+  HYDRO_PORTAL="http://$HOST:${HYDRO_PORTAL_PORT:-8088}"
+  MARTIN_URL="http://$HOST:${MARTIN_PORT:-3001}"
+
+  if [ "$PROFILE" = "prod" ]; then
+    HYDRO_COMPOSE_ARGS=(-f "$ROOT/deploy/compose/docker-compose.geo.yml" -f "$ROOT/deploy/compose/docker-compose.geo.prod.yml" -f "$ROOT/deploy/compose/docker-compose.example-hydro.yml" -f "$ROOT/deploy/compose/docker-compose.example-hydro.prod.yml")
+    for svc in postgis martin hydro-portal; do
+      if "${COMPOSE[@]}" "${HYDRO_COMPOSE_ARGS[@]}" ps -q "$svc" | xargs -r docker inspect --format '{{json .NetworkSettings.Ports}}' | python3 -c 'import json, sys; ports = json.loads(sys.stdin.read() or "{}") or {}; sys.exit(0 if any(ports.values()) else 1)'; then
+        fail "$svc has published host ports in Production Profile"
+      else
+        pass "$svc publishes no host ports"
+      fi
+    done
+  else
+    # 1. Martin MVT tile serving from PostGIS
+    check "Martin serves river_segments MVT tile (HTTP 200)" curl_200 "$MARTIN_URL/river_segments/4/11/5"
+    check "Martin serves candidate_sites MVT tile (HTTP 200)" curl_200 "$MARTIN_URL/candidate_sites/4/11/5"
+
+    # 2. Hydro Portal REST endpoints + same-origin MVT tile proxy
+    check "Hydro Portal /health" curl_200 "$HYDRO_PORTAL/health"
+    check "Hydro Portal /api/summary" curl_200 "$HYDRO_PORTAL/api/summary"
+    check "Hydro Portal /api/sites" curl_200 "$HYDRO_PORTAL/api/sites?limit=10"
+    check "Hydro Portal /api/validation" curl_200 "$HYDRO_PORTAL/api/validation"
+    check "Hydro Portal /api/swot/reaches" curl_200 "$HYDRO_PORTAL/api/swot/reaches"
+    check "Hydro Portal same-origin MVT tile proxy (river_segments)" curl_200 "$HYDRO_PORTAL/api/tiles/river_segments/4/11/5"
+    check "Hydro Portal same-origin MVT tile proxy (candidate_sites)" curl_200 "$HYDRO_PORTAL/api/tiles/candidate_sites/4/11/5"
+
+    hydro_sites_json="$(curl_get "$HYDRO_PORTAL/api/sites?limit=50" 2>/dev/null || true)"
+    hydro_backbone_id="$(printf '%s' "$hydro_sites_json" | python3 -c 'import json, sys; d = json.loads(sys.stdin.read() or "{}"); sites = d.get("sites", []); print(sites[0]["backbone_id"] if sites else "")' 2>/dev/null || true)"
+    if [ -n "$hydro_backbone_id" ]; then
+      check "Hydro Portal /api/backbones/$hydro_backbone_id/profile" curl_200 "$HYDRO_PORTAL/api/backbones/$hydro_backbone_id/profile"
+    else
+      fail "Hydro Portal returned no candidate sites to resolve a backbone profile"
+    fi
+
+    # 3. Starter Twins in Ditto, openegiz-app Twin search, and Extended API
+    check_ditto "starter Hydro Twins exist in Ditto (org.openegiz.hydro:*)" curl_grep 'org.openegiz.hydro:' -u "ditto:$DITTO_PASSWORD" \
+      "$DITTO/api/2/search/things?filter=like(thingId,%22org.openegiz.hydro:*%22)&option=size(50)"
+    hydro_search="api/2/search/things?filter=ne(attributes/_isType,true)&fields=thingId&option=size(200)"
+    if [ -z "$OIDC" ]; then
+      check_ditto "openegiz-app Twin search lists Hydro Twins" curl_grep 'org.openegiz.hydro:' -u "admin:$GRAFANA_ADMIN_PASSWORD" "$PROXY/ditto/$hydro_search"
+      check_ditto "Extended API lists Hydro Twins" curl_grep 'org.openegiz.hydro:' -u "admin:$GRAFANA_ADMIN_PASSWORD" "$PROXY/extended/api/twins"
+    fi
+
+    # 4. One-click Candidate Site promotion -> live Ditto Twin -> MQTT -> TimescaleDB Telemetry
+    hydro_promo_site="$(printf '%s' "$hydro_sites_json" | python3 -c 'import json, sys; d = json.loads(sys.stdin.read() or "{}"); unlinked = [s["site_id"] for s in d.get("sites", []) if not s.get("thing_id")]; print(unlinked[0] if unlinked else "")' 2>/dev/null || true)"
+    if [ -n "$hydro_promo_site" ]; then
+      hydro_promo_resp="$(curl -sf -X POST -H 'Content-Type: application/json' -d '{"scenario_mode":"normal"}' "$HYDRO_PORTAL/api/sites/$hydro_promo_site/promote" 2>/dev/null || true)"
+      hydro_promo_twin="$(printf '%s' "$hydro_promo_resp" | python3 -c 'import json, sys; d = json.loads(sys.stdin.read() or "{}"); print(d.get("thing_id", ""))' 2>/dev/null || true)"
+      if [ -n "$hydro_promo_twin" ]; then
+        HYDRO_CLEANUP+=("$hydro_promo_twin")
+        pass "promoted Candidate Site $hydro_promo_site -> $hydro_promo_twin"
+        check_ditto "promoted Twin exists in Ditto" curl_grep '"asset_status":"planned"' -u "ditto:$DITTO_PASSWORD" "$DITTO/api/2/things/$hydro_promo_twin"
+        wait_telemetry "SELECT count(*) FROM telemetry WHERE thing_id = '$hydro_promo_twin' AND feature = 'power_mw' AND time > now() - interval '2 minutes'" \
+          '^[1-9][0-9]*$' \
+          "promoted Twin seasonal Telemetry reaches TimescaleDB telemetry table" \
+          "no seasonal Telemetry for promoted Twin $hydro_promo_twin in telemetry table"
+        wait_telemetry "SELECT value_num FROM telemetry_latest WHERE thing_id = '$hydro_promo_twin' AND feature = 'power_mw'" \
+          '^[0-9]+(\.[0-9]+)?$' \
+          "promoted Twin power_mw is present in telemetry_latest" \
+          "promoted Twin power_mw missing from telemetry_latest"
+
+        # 5. Live Hydrological Scenario switch (normal -> drought_30)
+        if curl -sf -X POST -H 'Content-Type: application/json' -d '{"scenario_mode":"drought_30"}' "$HYDRO_PORTAL/api/twins/$hydro_promo_twin/scenario" >/dev/null 2>&1; then
+          pass "switched Twin $hydro_promo_twin scenario normal -> drought_30"
+          wait_telemetry "SELECT value_str FROM telemetry_latest WHERE thing_id = '$hydro_promo_twin' AND feature = 'scenario_mode'" \
+            '^drought_30$' \
+            "drought_30 scenario_mode propagated to telemetry_latest" \
+            "scenario_mode did not update to drought_30 in telemetry_latest"
+          wait_telemetry "SELECT value_bool FROM telemetry_latest WHERE thing_id = '$hydro_promo_twin' AND feature = 'eco_flow_ok'" \
+            '^(t|f)$' \
+            "eco_flow_ok boolean feature updated in telemetry_latest" \
+            "eco_flow_ok missing from telemetry_latest"
+        else
+          fail "failed to switch Hydrological Scenario to drought_30 for $hydro_promo_twin"
+        fi
+      else
+        fail "promoting Candidate Site $hydro_promo_site did not return a thing_id"
+      fi
+    else
+      fail "could not find an unpromoted Candidate Site for smoke promotion test"
+    fi
+  fi
+
+  # 6. Example Hydro Grafana dashboard provisioned and queries openegiz-telemetry cleanly
+  check "Example Hydro Grafana dashboard provisioned" curl_get -u "admin:$GRAFANA_ADMIN_PASSWORD" "$GRAFANA/api/dashboards/uid/openegiz-example-hydro"
+  hydro_ds_query='{"queries":[{"refId":"A","datasource":{"type":"grafana-postgresql-datasource","uid":"openegiz-telemetry"},"format":"table","rawQuery":true,"rawSql":"SELECT count(*) AS cnt FROM telemetry_latest WHERE thing_id LIKE '\''org.openegiz.hydro:%'\''"}]}'
+  check "Example Hydro dashboard datasource query executes cleanly on openegiz-telemetry" \
+    curl_grep '"frames"' -u "admin:$GRAFANA_ADMIN_PASSWORD" -H 'Content-Type: application/json' -d "$hydro_ds_query" "$GRAFANA/api/ds/query"
 fi
 
 echo
