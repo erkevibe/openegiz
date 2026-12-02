@@ -55,10 +55,34 @@ class PassportEngineeringSuite {
       wacc_pct: 9.0,
     };
     this._currentKey = null;
+    this._twinScenarios = new Map();
 
     onLangChange(() => {
       if (this.panel && this.passport) {
         this._renderStructure();
+        this._recomputeAndSync();
+      }
+    });
+
+    window.addEventListener('hydro:scenario-changed', (evt) => {
+      const detail = evt?.detail || {};
+      const scenario = detail.scenario;
+      if (!['normal', 'drought_30', 'wet_25'].includes(scenario)) return;
+      if (detail.siteId) this._twinScenarios.set(detail.siteId, scenario);
+      if (detail.thingId) this._twinScenarios.set(detail.thingId, scenario);
+
+      if (!this.passport) return;
+      const activeSiteKey = this.passport.site_id || this.passport.feature_id || null;
+      const activeThingId = this.passport.twin?.thing_id || this.passport.thing_id || null;
+      const matchesSite = Boolean(detail.siteId && activeSiteKey && detail.siteId === activeSiteKey);
+      const matchesThing = Boolean(detail.thingId && activeThingId && detail.thingId === activeThingId);
+      if (!matchesSite && !matchesThing) return;
+
+      this.controls.scenario = scenario;
+      if (this.panel) {
+        this.panel.querySelectorAll('.scen-btn[data-scenario]').forEach((b) => {
+          b.classList.toggle('active', b.dataset.scenario === scenario);
+        });
         this._recomputeAndSync();
       }
     });
@@ -74,15 +98,22 @@ class PassportEngineeringSuite {
     }
 
     const siteKey = passport.site_id || passport.feature_id;
+    const thingId = passport.twin?.thing_id || passport.thing_id || null;
+    const syncedScenario =
+      (siteKey && this._twinScenarios.get(siteKey)) ||
+      (thingId && this._twinScenarios.get(thingId)) ||
+      null;
     const isNewSite = siteKey !== this._currentKey;
     if (isNewSite) {
       this._currentKey = siteKey;
       this.controls = {
-        scenario: 'normal',
+        scenario: syncedScenario || 'normal',
         tariff_usd_mwh: Math.round(eng.defaults.tariff_usd_mwh || 65),
         capex_per_kw: Math.round(eng.defaults.capex_per_kw || 2400),
         wacc_pct: Number((eng.defaults.wacc_pct || 9.0).toFixed(1)),
       };
+    } else if (syncedScenario) {
+      this.controls.scenario = syncedScenario;
     }
 
     const profile = window.HydroPortal?.getState?.()?.filters?.profile || 'max_sustainable_energy';

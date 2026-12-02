@@ -16,6 +16,6 @@ OpenEgiz Hydro lives as a self-contained Reference Example under `examples/hydro
 
 ## Consequences
 
-- `make example-hydro` composes the core OpenEgiz stack + `docker-compose.geo.yml` (PostGIS + Martin) + `examples/hydro/compose.yml` (data loader, Hydro Portal, Twin setup, seasonal simulator, and Grafana dashboard).
+- `make example-hydro` composes the core OpenEgiz stack + `docker-compose.geo.yml` (PostGIS + Martin) + `deploy/compose/docker-compose.example-hydro.yml` (data loader, Hydro Portal, Twin setup, seasonal simulator, and Grafana dashboard).
 - Promoted Candidate Sites reuse the standard OpenEgiz path (`MQTT -> Ditto -> Telegraf -> TimescaleDB -> Grafana`) as planned-asset Twins, linked to their spatial catalog record by `thing_id`.
 - Raw 98 MB external Zenodo datasets remain out of git; a compact offline fixture keeps `make lint` and unit/contract tests completely offline and reproducible.

@@ -124,7 +124,7 @@ verify-opcua-gateway:
 ## Download Zenodo BOKU/Hydro4U + HP:CA datasets (SHA-256 verified), build
 ## Kazakhstan SQLite catalog across all 3 Optimization Profiles, and verify invariants
 hydro-data:
-	python3 -m examples.hydro.pipeline.build --verify
+	python3 -m examples.hydro.pipeline.build --online-swot --verify
 
 ## Run the OpenEgiz Hydro Reference Example (PostGIS + Martin + Hydro Portal + starter Twins + seasonal simulator + Grafana dashboard)
 example-hydro: $(if $(wildcard $(PROD_MARKER)),up-prod,up)

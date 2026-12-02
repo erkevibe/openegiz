@@ -28,24 +28,15 @@ from examples.hydro.twin.hydrology import (  # noqa: E402
     build_candidate_site_twin_definition,
     build_existing_plant_twin_definition,
     candidate_site_thing_id,
+    derive_twin_hydro_attributes,
     existing_plant_thing_id,
 )
 
-# Representative baseline water surface elevations (m a.s.l.) for SWOT-visible Kazakhstani rivers/reservoirs.
-_BASIN_SWOT_WSE_M: dict[str, float] = {
-    "irtysh": 402.0,
-    "ili_balkhash": 478.0,
-    "syr_darya": 248.0,
-    "chu_talas": 512.0,
-    "ishim_nura": 345.0,
-    "ural_tobol": 115.0,
-}
-
 
 def select_starter_portfolio(repo: HydroRepository) -> dict[str, list[dict[str, Any]]]:
-    """Select 4-5 diverse Kazakhstan Twins:
+    """Select 4-5 diverse Kazakhstan Twins using real catalog & SWOT audit attributes:
     - 1-2 large SWOT-visible lowland/reservoir Existing Plants
-    - 1 mountain diversion Existing Plant
+    - 1 mountain diversion / SWOT blind-zone Existing Plant
     - 2 top optimizer Candidate Sites (preferring distinct basins)
     """
     plants = repo.list_existing_plants().get("plants", [])
@@ -53,58 +44,63 @@ def select_starter_portfolio(repo: HydroRepository) -> dict[str, list[dict[str, 
         SiteFilters(profile="max_sustainable_energy", limit=50)
     ).get("sites", [])
 
+    enriched_plants: list[dict[str, Any]] = []
+    for p in plants:
+        passport = repo.get_plant_passport(p["feature_id"]) or {"kind": "existing_plant", **p}
+        glacier_presence, swot_visible, swot_wse = derive_twin_hydro_attributes(passport)
+        enriched_plants.append(
+            {
+                "plant": passport,
+                "swot_visible": swot_visible,
+                "swot_baseline_wse_m": swot_wse,
+                "glacier_presence": glacier_presence,
+            }
+        )
+
     selected_plants: list[dict[str, Any]] = []
     used_plant_ids: set[str] = set()
 
     # 1. Pick up to 2 large SWOT-visible lowland/reservoir plants (largest capacity or reservoir storage)
     by_capacity = sorted(
-        plants,
-        key=lambda p: (
-            float(p.get("design_capacity_mw") or 0.0),
-            float(p.get("reservoir_capacity_mcm") or 0.0),
+        enriched_plants,
+        key=lambda item: (
+            1 if item["swot_visible"] else 0,
+            float(item["plant"].get("design_capacity_mw") or 0.0),
+            float(item["plant"].get("reservoir_capacity_mcm") or 0.0),
         ),
         reverse=True,
     )
-    for p in by_capacity:
+    for item in by_capacity:
         if len(selected_plants) >= 2:
             break
+        p = item["plant"]
         cap = float(p.get("design_capacity_mw") or 0.0)
         res = float(p.get("reservoir_capacity_mcm") or 0.0)
-        if cap >= 80.0 or res >= 50.0 or len(selected_plants) == 0:
-            selected_plants.append(
-                {
-                    "plant": p,
-                    "swot_visible": True,
-                    "swot_baseline_wse_m": _BASIN_SWOT_WSE_M.get(p["basin_code"], 350.0),
-                    "glacier_presence": 0,
-                }
-            )
+        if item["swot_visible"] and (cap >= 80.0 or res >= 50.0 or len(selected_plants) == 0):
+            selected_plants.append(item)
             used_plant_ids.add(p["feature_id"])
+    if not selected_plants and by_capacity:
+        selected_plants.append(by_capacity[0])
+        used_plant_ids.add(by_capacity[0]["plant"]["feature_id"])
 
-    # 2. Pick 1 mountain diversion Existing Plant (highest head or mountain basin)
+    # 2. Pick 1 mountain diversion Existing Plant (SWOT blind zone / mountain typology / highest head)
     mountain_candidates = [
-        p
-        for p in plants
-        if p["feature_id"] not in used_plant_ids
+        item
+        for item in enriched_plants
+        if item["plant"]["feature_id"] not in used_plant_ids
     ]
     mountain_candidates.sort(
-        key=lambda p: (
-            1 if p["basin_code"] in ("ili_balkhash", "chu_talas", "syr_darya") else 0,
-            float(p.get("hydraulic_head_m") or 0.0),
+        key=lambda item: (
+            1 if not item["swot_visible"] else 0,
+            int(item["glacier_presence"]),
+            float(item["plant"].get("hydraulic_head_m") or 0.0),
         ),
         reverse=True,
     )
     if mountain_candidates:
         mp = mountain_candidates[0]
-        selected_plants.append(
-            {
-                "plant": mp,
-                "swot_visible": False,
-                "swot_baseline_wse_m": None,
-                "glacier_presence": 1,
-            }
-        )
-        used_plant_ids.add(mp["feature_id"])
+        selected_plants.append(mp)
+        used_plant_ids.add(mp["plant"]["feature_id"])
 
     # 3. Pick 2 top optimizer Candidate Sites (aiming for 5 total Twins, or 4 if fewer plants)
     target_sites = max(2, 5 - len(selected_plants))
@@ -178,14 +174,13 @@ def seed_starter_twins(repo: HydroRepository, ditto_client: Any) -> dict[str, An
 
     for site in portfolio["sites"]:
         tid = candidate_site_thing_id(site["site_id"])
-        is_mountain = site["basin_code"] in ("ili_balkhash", "chu_talas", "syr_darya")
+        passport = repo.get_site_passport(site["site_id"]) or site
+        glacier_presence, swot_visible, swot_wse = derive_twin_hydro_attributes(passport)
         defn = build_candidate_site_twin_definition(
-            site,
-            glacier_presence=1 if is_mountain else 0,
-            swot_visible=not is_mountain,
-            swot_baseline_wse_m=(
-                _BASIN_SWOT_WSE_M.get(site["basin_code"], 350.0) if not is_mountain else None
-            ),
+            passport,
+            glacier_presence=glacier_presence,
+            swot_visible=swot_visible,
+            swot_baseline_wse_m=swot_wse,
         )
         status = ditto_client.put_ditto_thing(tid, defn)
         repo.set_site_thing_id(site["site_id"], tid)
@@ -195,7 +190,8 @@ def seed_starter_twins(repo: HydroRepository, ditto_client: Any) -> dict[str, An
                 "kind": "candidate_site",
                 "catalog_id": site["site_id"],
                 "basin_code": site["basin_code"],
-                "swot_visible": not is_mountain,
+                "glacier_presence": glacier_presence,
+                "swot_visible": swot_visible,
                 "status": status,
             }
         )

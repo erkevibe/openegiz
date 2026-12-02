@@ -34,6 +34,7 @@ from examples.hydro.twin.hydrology import (  # noqa: E402
     build_existing_plant_twin_definition,
     candidate_site_thing_id,
     compute_seasonal_telemetry,
+    derive_twin_hydro_attributes,
     existing_plant_thing_id,
 )
 
@@ -228,6 +229,127 @@ class TestTwinPayloadBuilders(unittest.TestCase):
         self.assertEqual(defn["attributes"]["kind"], "hydro_existing_plant")
         self.assertTrue(defn["attributes"]["hydro_params"]["swot_visible"])
         self.assertIn("swot_wse_m", defn["features"])
+
+    def test_altai_mountain_and_syrdarya_lowland_classified_from_real_attributes(self) -> None:
+        from examples.hydro.portal.twin_client import HydroTwinController
+
+        # Altai mountain site in `irtysh` basin: real BOKU glacier_presence=1 and SWOT blind zone
+        altai_site = {
+            "kind": "candidate_site",
+            "site_id": "max_sustainable_energy:bb901:s1-2",
+            "profile": "max_sustainable_energy",
+            "backbone_id": 901,
+            "basin_code": "irtysh",
+            "intake_lon": 85.6,
+            "intake_lat": 49.3,
+            "powerhouse_lon": 85.62,
+            "powerhouse_lat": 49.31,
+            "elevation_intake_m": 2450.0,
+            "elevation_powerhouse_m": 2180.0,
+            "gross_head_m": 270.0,
+            "net_head_m": 255.0,
+            "q_design_m3s": 8.0,
+            "eco_flow_m3s": 2.0,
+            "q_turbine_m3s": 6.0,
+            "q_avg_m3s": 6.5,
+            "q_min_m3s": 2.1,
+            "q_max_m3s": 19.0,
+            "svi": 2.2,
+            "power_mw": 12.7,
+            "annual_energy_gwh": 56.0,
+            "turbine_class": "Pelton",
+            "glacier_presence": 1,
+            "swot": {
+                "blind_zone": True,
+                "blind_zone_reason": "narrow_mountain_channel",
+                "reach_id": None,
+                "reach": None,
+                "observations": [],
+            },
+        }
+        # Syr Darya lowland site in `syr_darya` basin: glacier_presence=0 and SWOT observed reach
+        syrdarya_lowland = {
+            "kind": "candidate_site",
+            "site_id": "max_sustainable_energy:bb902:s1-2",
+            "profile": "max_sustainable_energy",
+            "backbone_id": 902,
+            "basin_code": "syr_darya",
+            "intake_lon": 68.1,
+            "intake_lat": 42.1,
+            "powerhouse_lon": 68.12,
+            "powerhouse_lat": 42.11,
+            "elevation_intake_m": 256.0,
+            "elevation_powerhouse_m": 246.0,
+            "gross_head_m": 10.0,
+            "net_head_m": 9.2,
+            "q_design_m3s": 140.0,
+            "eco_flow_m3s": 35.0,
+            "q_turbine_m3s": 105.0,
+            "q_avg_m3s": 110.0,
+            "q_min_m3s": 45.0,
+            "q_max_m3s": 260.0,
+            "svi": 1.3,
+            "power_mw": 8.0,
+            "annual_energy_gwh": 42.0,
+            "turbine_class": "Kaplan",
+            "glacier_presence": 0,
+            "swot": {
+                "blind_zone": False,
+                "blind_zone_reason": None,
+                "reach_id": "31245100101",
+                "reach": {"reach_id": "31245100101", "mean_wse_m": 248.35},
+                "observations": [],
+            },
+        }
+
+        gp_altai, vis_altai, wse_altai = derive_twin_hydro_attributes(altai_site)
+        self.assertEqual(gp_altai, 1)
+        self.assertFalse(vis_altai)
+        self.assertIsNone(wse_altai)
+
+        gp_syr, vis_syr, wse_syr = derive_twin_hydro_attributes(syrdarya_lowland)
+        self.assertEqual(gp_syr, 0)
+        self.assertTrue(vis_syr)
+        self.assertAlmostEqual(wse_syr, 248.35, places=2)
+
+        class _StubRepo:
+            def __init__(self, sites: dict[str, dict]) -> None:
+                self._sites = sites
+                self.linked: dict[str, str] = {}
+
+            def get_site_passport(self, site_id: str) -> dict | None:
+                return self._sites.get(site_id)
+
+            def set_site_thing_id(self, site_id: str, thing_id: str) -> bool:
+                self.linked[site_id] = thing_id
+                return True
+
+        repo = _StubRepo(
+            {
+                altai_site["site_id"]: altai_site,
+                syrdarya_lowland["site_id"]: syrdarya_lowland,
+            }
+        )
+        ditto = _FakeDittoClient()
+        ctrl = HydroTwinController(repo=repo, ditto=ditto)  # type: ignore[arg-type]
+
+        s1, res1 = ctrl.promote_site(altai_site["site_id"])
+        s2, res2 = ctrl.promote_site(syrdarya_lowland["site_id"])
+        self.assertEqual(s1, 201)
+        self.assertEqual(s2, 201)
+
+        altai_thing = ditto.things[res1["thing_id"]]
+        syr_thing = ditto.things[res2["thing_id"]]
+        self.assertEqual(altai_thing["attributes"]["hydro_params"]["glacier_presence"], 1)
+        self.assertFalse(altai_thing["attributes"]["hydro_params"]["swot_visible"])
+        self.assertNotIn("swot_wse_m", altai_thing["features"])
+
+        self.assertEqual(syr_thing["attributes"]["hydro_params"]["glacier_presence"], 0)
+        self.assertTrue(syr_thing["attributes"]["hydro_params"]["swot_visible"])
+        self.assertAlmostEqual(
+            syr_thing["attributes"]["hydro_params"]["swot_baseline_wse_m"], 248.35, places=2
+        )
+        self.assertIn("swot_wse_m", syr_thing["features"])
 
 
 class _FakeDittoClient:

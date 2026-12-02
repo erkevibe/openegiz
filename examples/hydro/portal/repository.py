@@ -24,6 +24,7 @@ class SiteFilters:
     max_lcoe: float | None = None
     risk_class: str | None = None
     strict_only: bool = False
+    swot_visibility: str | None = None
     backbone_id: int | None = None
     limit: int = 200
     offset: int = 0
@@ -268,6 +269,8 @@ def _normalize_site_row(row: dict[str, Any]) -> dict[str, Any]:
         d["basin_code"] = classify_basin(mid_lon, mid_lat)
     d["strict_boku_eligible"] = bool(d["strict_boku_eligible"])
     d["is_prefeasibility_estimate"] = bool(d["is_prefeasibility_estimate"])
+    if "swot_blind_zone" in d:
+        d["swot_blind_zone"] = bool(d["swot_blind_zone"]) if d["swot_blind_zone"] is not None else True
     d.setdefault("thing_id", None)
     return d
 
@@ -294,6 +297,10 @@ def _site_matches_filters(site: dict[str, Any], filters: SiteFilters) -> bool:
     if filters.risk_class and site["risk_class"] != filters.risk_class:
         return False
     if filters.strict_only and not site["strict_boku_eligible"]:
+        return False
+    if filters.swot_visibility == "observed" and site.get("swot_blind_zone", True):
+        return False
+    if filters.swot_visibility == "blind_zone" and not site.get("swot_blind_zone", True):
         return False
     if filters.backbone_id is not None and int(site["backbone_id"]) != filters.backbone_id:
         return False
@@ -412,10 +419,23 @@ class SqliteHydroRepository:
 
     def list_candidate_sites(self, filters: SiteFilters) -> dict[str, Any]:
         with self._connect() as conn:
-            rows = conn.execute(
-                "SELECT * FROM candidate_sites WHERE profile = ? ORDER BY annual_energy_gwh DESC",
-                (filters.profile,),
-            ).fetchall()
+            if self._has_table(conn, "swot_site_audit"):
+                rows = conn.execute(
+                    """
+                    SELECT cs.*, COALESCE(ssa.blind_zone, 1) AS swot_blind_zone
+                    FROM candidate_sites cs
+                    LEFT JOIN swot_site_audit ssa
+                      ON ssa.entity_kind = 'candidate_site' AND ssa.entity_id = cs.site_id
+                    WHERE cs.profile = ?
+                    ORDER BY cs.annual_energy_gwh DESC
+                    """,
+                    (filters.profile,),
+                ).fetchall()
+            else:
+                rows = conn.execute(
+                    "SELECT *, 1 AS swot_blind_zone FROM candidate_sites WHERE profile = ? ORDER BY annual_energy_gwh DESC",
+                    (filters.profile,),
+                ).fetchall()
         matched = []
         total_power = 0.0
         total_energy = 0.0
@@ -449,16 +469,19 @@ class SqliteHydroRepository:
                 "SELECT segment_id FROM candidate_site_segments WHERE site_id = ? ORDER BY backbone_seq",
                 (site_id,),
             ).fetchall()
-            bb_count = conn.execute(
-                "SELECT COUNT(*) FROM river_segments WHERE backbone_id = ?",
+            bb_row = conn.execute(
+                "SELECT COUNT(*) AS cnt, COALESCE(MAX(glacier_presence), 0) AS gp FROM river_segments WHERE backbone_id = ?",
                 (site["backbone_id"],),
-            ).fetchone()[0]
+            ).fetchone()
+            bb_count = int(bb_row["cnt"])
+            glacier_presence = int(bb_row["gp"] or 0)
             swot_info = self._lookup_entity_swot(conn, "candidate_site", site_id)
         return {
             "kind": "candidate_site",
             **site,
+            "glacier_presence": glacier_presence,
             "segment_ids": [int(r["segment_id"]) for r in seg_rows],
-            "backbone_segment_count": int(bb_count),
+            "backbone_segment_count": bb_count,
             "swot": swot_info,
             "twin": {"thing_id": site["thing_id"], "promoted": site["thing_id"] is not None},
         }
@@ -639,6 +662,7 @@ class SqliteHydroRepository:
                     max_lcoe=filters.max_lcoe,
                     risk_class=filters.risk_class,
                     strict_only=filters.strict_only,
+                    swot_visibility=filters.swot_visibility,
                     backbone_id=filters.backbone_id,
                     limit=min(filters.limit, 1500),
                     offset=0,
@@ -658,6 +682,7 @@ class SqliteHydroRepository:
                     "risk_class": s["risk_class"],
                     "turbine_class": s["turbine_class"],
                     "strict_boku_eligible": 1 if s["strict_boku_eligible"] else 0,
+                    "swot_blind_zone": 1 if s.get("swot_blind_zone", True) else 0,
                 }
                 if layer == "candidate_site_curtains":
                     wkt = build_head_curtain_polygon_wkt(
@@ -1085,52 +1110,62 @@ class PostgisHydroRepository:
         }
 
     def list_candidate_sites(self, filters: SiteFilters) -> dict[str, Any]:
-        clauses = ["profile = %s"]
+        clauses = ["cs.profile = %s"]
         params: list[Any] = [filters.profile]
         if filters.basin:
-            clauses.append("basin_code = %s")
+            clauses.append("cs.basin_code = %s")
             params.append(filters.basin)
         if filters.min_power_mw is not None:
-            clauses.append("power_mw >= %s")
+            clauses.append("cs.power_mw >= %s")
             params.append(filters.min_power_mw)
         if filters.min_head_m is not None:
-            clauses.append("net_head_m >= %s")
+            clauses.append("cs.net_head_m >= %s")
             params.append(filters.min_head_m)
         if filters.max_head_m is not None:
-            clauses.append("net_head_m <= %s")
+            clauses.append("cs.net_head_m <= %s")
             params.append(filters.max_head_m)
         if filters.max_lcoe is not None:
-            clauses.append("lcoe_usd_mwh <= %s")
+            clauses.append("cs.lcoe_usd_mwh <= %s")
             params.append(filters.max_lcoe)
         if filters.risk_class:
-            clauses.append("risk_class = %s")
+            clauses.append("cs.risk_class = %s")
             params.append(filters.risk_class)
         if filters.strict_only:
-            clauses.append("strict_boku_eligible = 1")
+            clauses.append("cs.strict_boku_eligible = 1")
+        if filters.swot_visibility == "observed":
+            clauses.append("COALESCE(ssa.blind_zone, TRUE) = FALSE")
+        elif filters.swot_visibility == "blind_zone":
+            clauses.append("COALESCE(ssa.blind_zone, TRUE) = TRUE")
         if filters.backbone_id is not None:
-            clauses.append("backbone_id = %s")
+            clauses.append("cs.backbone_id = %s")
             params.append(filters.backbone_id)
 
         where_sql = " AND ".join(clauses)
         cols = (
-            "site_id, profile, backbone_id, basin_code, subchain_index, cascade_order, "
-            "start_seq, end_seq, segment_count, intake_lon, intake_lat, powerhouse_lon, "
-            "powerhouse_lat, elevation_intake_m, elevation_powerhouse_m, conveyance_length_m, "
-            "gross_head_m, friction_loss_m, net_head_m, q_design_m3s, eco_flow_m3s, "
-            "q_turbine_m3s, q_avg_m3s, q_min_m3s, q_max_m3s, svi, power_mw, capacity_factor, "
-            "annual_energy_gwh, turbine_class, feasibility_risk_score, risk_class, "
-            "max_landslide_class, max_pga_class, max_ecological_class, dist2road_km, "
-            "dist2population_km, strict_boku_eligible, capex_usd, capex_per_kw, opex_usd_yr, "
-            "wacc, lifetime_yr, lcoe_usd_mwh, tariff_usd_mwh, simple_payback_yr, "
-            "is_prefeasibility_estimate, economics_basis, thing_id"
+            "cs.site_id, cs.profile, cs.backbone_id, cs.basin_code, cs.subchain_index, cs.cascade_order, "
+            "cs.start_seq, cs.end_seq, cs.segment_count, cs.intake_lon, cs.intake_lat, cs.powerhouse_lon, "
+            "cs.powerhouse_lat, cs.elevation_intake_m, cs.elevation_powerhouse_m, cs.conveyance_length_m, "
+            "cs.gross_head_m, cs.friction_loss_m, cs.net_head_m, cs.q_design_m3s, cs.eco_flow_m3s, "
+            "cs.q_turbine_m3s, cs.q_avg_m3s, cs.q_min_m3s, cs.q_max_m3s, cs.svi, cs.power_mw, cs.capacity_factor, "
+            "cs.annual_energy_gwh, cs.turbine_class, cs.feasibility_risk_score, cs.risk_class, "
+            "cs.max_landslide_class, cs.max_pga_class, cs.max_ecological_class, cs.dist2road_km, "
+            "cs.dist2population_km, cs.strict_boku_eligible, cs.capex_usd, cs.capex_per_kw, cs.opex_usd_yr, "
+            "cs.wacc, cs.lifetime_yr, cs.lcoe_usd_mwh, cs.tariff_usd_mwh, cs.simple_payback_yr, "
+            "cs.is_prefeasibility_estimate, cs.economics_basis, cs.thing_id, "
+            "COALESCE(ssa.blind_zone, TRUE) AS swot_blind_zone"
+        )
+        join_sql = (
+            "LEFT JOIN swot_site_audit ssa "
+            "ON ssa.entity_kind = 'candidate_site' AND ssa.entity_id = cs.site_id"
         )
         with self._connect() as conn, conn.cursor() as cur:
             cur.execute(
                 f"""
                 SELECT COUNT(*) AS cnt,
-                       COALESCE(SUM(power_mw), 0) AS total_mw,
-                       COALESCE(SUM(annual_energy_gwh), 0) AS total_gwh
-                FROM candidate_sites
+                       COALESCE(SUM(cs.power_mw), 0) AS total_mw,
+                       COALESCE(SUM(cs.annual_energy_gwh), 0) AS total_gwh
+                FROM candidate_sites cs
+                {join_sql}
                 WHERE {where_sql}
                 """,
                 params,
@@ -1139,9 +1174,10 @@ class PostgisHydroRepository:
             cur.execute(
                 f"""
                 SELECT {cols}
-                FROM candidate_sites
+                FROM candidate_sites cs
+                {join_sql}
                 WHERE {where_sql}
-                ORDER BY annual_energy_gwh DESC
+                ORDER BY cs.annual_energy_gwh DESC
                 LIMIT %s OFFSET %s
                 """,
                 [*params, filters.limit, filters.offset],
@@ -1187,14 +1223,17 @@ class PostgisHydroRepository:
             )
             seg_ids = [int(r["segment_id"]) for r in cur.fetchall()]
             cur.execute(
-                "SELECT COUNT(*) AS cnt FROM river_segments WHERE backbone_id = %s",
+                "SELECT COUNT(*) AS cnt, COALESCE(MAX(glacier_presence), 0) AS gp FROM river_segments WHERE backbone_id = %s",
                 (site["backbone_id"],),
             )
-            bb_count = int(cur.fetchone()["cnt"])
+            bb_row = cur.fetchone()
+            bb_count = int(bb_row["cnt"])
+            glacier_presence = int(bb_row["gp"] or 0)
             swot_info = self._lookup_entity_swot(cur, "candidate_site", site_id)
         return {
             "kind": "candidate_site",
             **site,
+            "glacier_presence": glacier_presence,
             "segment_ids": seg_ids,
             "backbone_segment_count": bb_count,
             "swot": swot_info,
@@ -1505,6 +1544,7 @@ class PostgisHydroRepository:
                         "risk_class": s["risk_class"],
                         "turbine_class": s["turbine_class"],
                         "strict_boku_eligible": 1 if s["strict_boku_eligible"] else 0,
+                        "swot_blind_zone": 1 if s.get("swot_blind_zone", True) else 0,
                     },
                 }
             )

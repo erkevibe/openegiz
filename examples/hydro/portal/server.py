@@ -90,7 +90,7 @@ def create_stdlib_server(
                 self._send_json(400, {"error": "Invalid path"})
                 return
             file_path = (static_dir / rel).resolve()
-            if not str(file_path).startswith(str(static_dir.resolve())) or not file_path.is_file():
+            if not file_path.is_relative_to(static_dir.resolve()) or not file_path.is_file():
                 self._send_json(404, {"error": "Not found"})
                 return
             content_type, _ = mimetypes.guess_type(str(file_path))

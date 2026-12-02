@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 import urllib.parse
-from typing import Any, Callable
+from typing import Any
 
 from examples.hydro.pipeline.swot import refresh_swot_reach_live
 from examples.hydro.pipeline.hydrograph import (
@@ -26,6 +26,7 @@ from examples.hydro.portal.twin_client import (
 )
 
 VALID_RISK_CLASSES = ("low", "medium", "high")
+VALID_SWOT_VISIBILITY = ("all", "observed", "blind_zone")
 VALID_GEOJSON_LAYERS = (
     "river_segments",
     "candidate_sites",
@@ -77,19 +78,10 @@ class HydroPortalService:
         self.repo = repo
         self.martin_url = martin_url.rstrip("/") if martin_url else None
         self.twins = twin_controller or build_default_twin_controller(repo)
-        self._extension_handlers: dict[str, Callable[[dict[str, list[str]]], ApiResponse]] = {}
 
     @property
     def tiles_mode(self) -> str:
         return "martin" if self.martin_url else "geojson_fallback"
-
-    def register_get_extension(
-        self,
-        path: str,
-        handler: Callable[[dict[str, list[str]]], ApiResponse],
-    ) -> None:
-        """Register an extension GET endpoint (used by #88 Validation/SWOT, #89 What-If, #90 Twins)."""
-        self._extension_handlers[path] = handler
 
     def health(self) -> ApiResponse:
         return ApiResponse(
@@ -120,6 +112,15 @@ class HydroPortalService:
         if risk_class and risk_class not in VALID_RISK_CLASSES:
             return None, f"Invalid risk_class '{risk_class}'. Expected one of: {', '.join(VALID_RISK_CLASSES)}"
 
+        swot_visibility = _first(query, "swot_visibility") or None
+        if swot_visibility == "all":
+            swot_visibility = None
+        if swot_visibility and swot_visibility not in ("observed", "blind_zone"):
+            return (
+                None,
+                f"Invalid swot_visibility '{swot_visibility}'. Expected one of: {', '.join(VALID_SWOT_VISIBILITY)}",
+            )
+
         try:
             min_power_mw = _parse_float(_first(query, "min_power_mw"))
             min_head_m = _parse_float(_first(query, "min_head_m"))
@@ -141,6 +142,7 @@ class HydroPortalService:
                 max_lcoe=max_lcoe,
                 risk_class=risk_class,
                 strict_only=_parse_bool(_first(query, "strict_only")),
+                swot_visibility=swot_visibility,
                 backbone_id=backbone_id,
                 limit=limit,
                 offset=offset,
@@ -362,8 +364,6 @@ class HydroPortalService:
 
     def dispatch_api_get(self, path: str, query: dict[str, list[str]]) -> ApiResponse | None:
         """Dispatch JSON API GET requests; returns None if path is not an API route."""
-        if path in self._extension_handlers:
-            return self._extension_handlers[path](query)
         if path == "/api/engineering/hq-context":
             return self.engineering_hq_context(query)
         if path == "/api/engineering/whatif":

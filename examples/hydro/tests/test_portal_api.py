@@ -122,6 +122,40 @@ class TestHydroPortalHttpContract(unittest.TestCase):
         self.assertEqual(status, 400)
         self.assertIn("error", err)
 
+        # SWOT visibility filter (all / observed / blind_zone)
+        status, swot_all = self._get_json(
+            "/api/sites?profile=max_sustainable_energy&swot_visibility=all"
+        )
+        self.assertEqual(status, 200)
+        self.assertEqual(swot_all["total_matching"], all_sites["total_matching"])
+
+        status, swot_obs = self._get_json(
+            "/api/sites?profile=max_sustainable_energy&swot_visibility=observed"
+        )
+        self.assertEqual(status, 200)
+        self.assertGreater(swot_obs["total_matching"], 0)
+        for s in swot_obs["sites"]:
+            self.assertFalse(s["swot_blind_zone"])
+
+        status, swot_bz = self._get_json(
+            "/api/sites?profile=max_sustainable_energy&swot_visibility=blind_zone"
+        )
+        self.assertEqual(status, 200)
+        self.assertGreater(swot_bz["total_matching"], 0)
+        for s in swot_bz["sites"]:
+            self.assertTrue(s["swot_blind_zone"])
+
+        self.assertEqual(
+            swot_obs["total_matching"] + swot_bz["total_matching"],
+            all_sites["total_matching"],
+        )
+
+        status, swot_err = self._get_json(
+            "/api/sites?profile=max_sustainable_energy&swot_visibility=invalid_mode"
+        )
+        self.assertEqual(status, 400)
+        self.assertIn("error", swot_err)
+
         # Site passport returns full engineering & pre-feasibility attributes
         status, passport = self._get_json(f"/api/sites/{first_site['site_id']}")
         self.assertEqual(status, 200)

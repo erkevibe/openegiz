@@ -17,6 +17,8 @@ This file records notable changes to OpenEgiz. It follows [Keep a Changelog](htt
 - Browser E2E suite for these flows with screenshots for review.
 - Per-User OIDC Auth Mode for the Production Profile in Compose and Helm ([ADR-0010](docs/adr/0010-per-user-oidc-and-ditto-policy-enforcement.md)): Grafana signs users in through an OIDC provider, the new Identity Proxy (a Go backend datasource in the app plugin package) forwards each user's token to Ditto and the Extended API, and Ditto enforces group-based Policies per user. Includes the optional Keycloak Reference IdP, group-based Policy templates, OIDC smoke checks and a two-user browser E2E.
 - Extended API OIDC mode (`OIDC_ENABLED`): verifies access tokens against the issuer's keys and calls Ditto with the caller's token.
+- Reusable Geospatial Capability Overlay (`deploy/compose/docker-compose.geo.yml` and `docker-compose.geo.prod.yml`) adding PostGIS 17-3.5 and Martin 0.16.0 MVT vector tile serving ([ADR-0011](docs/adr/0011-composable-capability-overlays-and-geo-stack.md)).
+- OpenEgiz Hydro Reference Example (`examples/hydro/`, `make hydro-data`, `make example-hydro`, `make e2e-hydro`): Kazakhstan hydropower screening pipeline across 194,036 BOKU/Hydro4U river segments and 68 HP:CA existing plants, 60 fps 3D MapLibre atlas + synced CAD longitudinal profile, 68-plant ground-truth validation lab and NASA SWOT Hydrocron satellite audit / Blind Zone overlay, parametric Three.js 3D gorge cutaway with 12-month seasonal What-If pre-feasibility calculator and H–Q turbine envelopes, live Digital Twin promotion + 365-day seasonal MQTT simulator (`org.openegiz.hydro:*`), and bilingual EN/ҚАЗ interface (`#84`–`#91`).
 
 ### Changed
 

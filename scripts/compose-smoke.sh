@@ -451,6 +451,8 @@ if [ -f "$ROOT/deploy/compose/.example-hydro" ] || \
           "promoted Twin power_mw is present in telemetry_latest" \
           "promoted Twin power_mw missing from telemetry_latest"
 
+        power_normal="$(telemetry_psql -Atc "SELECT value_num FROM telemetry_latest WHERE thing_id = '$hydro_promo_twin' AND feature = 'power_mw'" 2>/dev/null | tr -d '[:space:]' || true)"
+
         # 5. Live Hydrological Scenario switch (normal -> drought_30)
         if curl -sf -X POST -H 'Content-Type: application/json' -d '{"scenario_mode":"drought_30"}' "$HYDRO_PORTAL/api/twins/$hydro_promo_twin/scenario" >/dev/null 2>&1; then
           pass "switched Twin $hydro_promo_twin scenario normal -> drought_30"
@@ -462,6 +464,16 @@ if [ -f "$ROOT/deploy/compose/.example-hydro" ] || \
             '^(t|f)$' \
             "eco_flow_ok boolean feature updated in telemetry_latest" \
             "eco_flow_ok missing from telemetry_latest"
+          power_drought="$(telemetry_psql -Atc "SELECT value_num FROM telemetry_latest WHERE thing_id = '$hydro_promo_twin' AND feature = 'power_mw'" 2>/dev/null | tr -d '[:space:]' || true)"
+          if python3 -c '
+import sys
+pn, pd = float(sys.argv[1]), float(sys.argv[2])
+sys.exit(0 if pn >= 0.0 and pd >= 0.0 and (pd != pn or pn == 0.0) else 1)
+' "${power_normal:-}" "${power_drought:-}" 2>/dev/null; then
+            pass "power_mw responded to drought_30 (${power_normal} MW -> ${power_drought} MW)"
+          else
+            fail "power_mw did not respond cleanly on normal -> drought_30 (before=${power_normal:-?}, after=${power_drought:-?})"
+          fi
         else
           fail "failed to switch Hydrological Scenario to drought_30 for $hydro_promo_twin"
         fi

@@ -18,6 +18,7 @@ from examples.hydro.twin.hydrology import (  # noqa: E402
     build_basin_twin_definition,
     build_candidate_site_twin_definition,
     candidate_site_thing_id,
+    derive_twin_hydro_attributes,
     normalize_scenario_mode,
 )
 
@@ -243,13 +244,13 @@ class HydroTwinController:
         basin_code = site["basin_code"]
         b_tid = basin_thing_id(basin_code)
         tid = candidate_site_thing_id(site_id)
-        is_mountain = basin_code in ("ili_balkhash", "chu_talas", "syr_darya")
+        glacier_presence, swot_visible, swot_wse = derive_twin_hydro_attributes(site)
         defn = build_candidate_site_twin_definition(
             site,
             scenario_mode=scenario,
-            glacier_presence=1 if is_mountain else 0,
-            swot_visible=not is_mountain,
-            swot_baseline_wse_m=None if is_mountain else float(site.get("elevation_powerhouse_m") or 350.0),
+            glacier_presence=glacier_presence,
+            swot_visible=swot_visible,
+            swot_baseline_wse_m=swot_wse,
         )
 
         try:
