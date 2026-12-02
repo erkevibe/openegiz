@@ -1,0 +1,10 @@
+# OpenEgiz Hydro Reference Example — Production Profile port isolation (ADR-0004, ADR-0011).
+#
+# Layer after deploy/compose/docker-compose.example-hydro.yml in the Production Profile
+# so hydro-portal publishes zero host ports and links point to the HTTPS domain.
+
+services:
+  hydro-portal:
+    ports: !reset []
+    environment:
+      GRAFANA_PUBLIC_URL: https://${OPENEGIZ_DOMAIN:-localhost}

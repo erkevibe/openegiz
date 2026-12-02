@@ -65,6 +65,12 @@ class HydroRepository(Protocol):
         filters: SiteFilters,
     ) -> dict[str, Any]: ...
 
+    def set_site_thing_id(self, site_id: str, thing_id: str) -> bool: ...
+
+    def set_plant_thing_id(self, feature_id: str, thing_id: str) -> bool: ...
+
+    def list_linked_twins(self) -> list[dict[str, Any]]: ...
+
 
 def _exclusion_reasons(seg: dict[str, Any]) -> list[str]:
     reasons: list[str] = []
@@ -643,6 +649,72 @@ class SqliteHydroRepository:
                 )
         return {"type": "FeatureCollection", "features": features}
 
+    def _ensure_sqlite_thing_id_column(self, conn: sqlite3.Connection, table: str) -> None:
+        cols = {r["name"] for r in conn.execute(f"PRAGMA table_info({table})").fetchall()}
+        if "thing_id" not in cols:
+            conn.execute(f"ALTER TABLE {table} ADD COLUMN thing_id TEXT")
+
+    def set_site_thing_id(self, site_id: str, thing_id: str) -> bool:
+        with self._connect() as conn:
+            self._ensure_sqlite_thing_id_column(conn, "candidate_sites")
+            cur = conn.execute(
+                "UPDATE candidate_sites SET thing_id = ? WHERE site_id = ?",
+                (thing_id, site_id),
+            )
+            conn.commit()
+            return cur.rowcount > 0
+
+    def set_plant_thing_id(self, feature_id: str, thing_id: str) -> bool:
+        with self._connect() as conn:
+            self._ensure_sqlite_thing_id_column(conn, "existing_plants")
+            cur = conn.execute(
+                "UPDATE existing_plants SET thing_id = ? WHERE feature_id = ?",
+                (thing_id, feature_id),
+            )
+            conn.commit()
+            return cur.rowcount > 0
+
+    def list_linked_twins(self) -> list[dict[str, Any]]:
+        linked: list[dict[str, Any]] = []
+        with self._connect() as conn:
+            self._ensure_sqlite_thing_id_column(conn, "existing_plants")
+            self._ensure_sqlite_thing_id_column(conn, "candidate_sites")
+            for r in conn.execute(
+                "SELECT * FROM existing_plants WHERE thing_id IS NOT NULL ORDER BY COALESCE(design_capacity_mw, 0) DESC"
+            ).fetchall():
+                p = _normalize_plant_row(dict(r))
+                linked.append(
+                    {
+                        "thing_id": p["thing_id"],
+                        "kind": "existing_plant",
+                        "catalog_id": p["feature_id"],
+                        "name": p["name"],
+                        "basin_code": p["basin_code"],
+                        "power_mw": p.get("design_capacity_mw"),
+                        "net_head_m": p.get("hydraulic_head_m"),
+                        "longitude": p.get("longitude"),
+                        "latitude": p.get("latitude"),
+                    }
+                )
+            for r in conn.execute(
+                "SELECT * FROM candidate_sites WHERE thing_id IS NOT NULL ORDER BY annual_energy_gwh DESC"
+            ).fetchall():
+                s = _normalize_site_row(dict(r))
+                linked.append(
+                    {
+                        "thing_id": s["thing_id"],
+                        "kind": "candidate_site",
+                        "catalog_id": s["site_id"],
+                        "name": f"Candidate {s['site_id']}",
+                        "basin_code": s["basin_code"],
+                        "power_mw": s.get("power_mw"),
+                        "net_head_m": s.get("net_head_m"),
+                        "longitude": (float(s["intake_lon"]) + float(s["powerhouse_lon"])) * 0.5,
+                        "latitude": (float(s["intake_lat"]) + float(s["powerhouse_lat"])) * 0.5,
+                    }
+                )
+        return linked
+
 
 class PostgisHydroRepository:
     """PostGIS-backed repository for Docker Compose runtime."""
@@ -1069,6 +1141,77 @@ class PostgisHydroRepository:
                 }
             )
         return {"type": "FeatureCollection", "features": features}
+
+    def set_site_thing_id(self, site_id: str, thing_id: str) -> bool:
+        with self._connect() as conn, conn.cursor() as cur:
+            cur.execute(
+                "UPDATE candidate_sites SET thing_id = %s WHERE site_id = %s",
+                (thing_id, site_id),
+            )
+            updated = cur.rowcount > 0
+            conn.commit()
+            return updated
+
+    def set_plant_thing_id(self, feature_id: str, thing_id: str) -> bool:
+        with self._connect() as conn, conn.cursor() as cur:
+            cur.execute(
+                "UPDATE existing_plants SET thing_id = %s WHERE feature_id = %s",
+                (thing_id, feature_id),
+            )
+            updated = cur.rowcount > 0
+            conn.commit()
+            return updated
+
+    def list_linked_twins(self) -> list[dict[str, Any]]:
+        linked: list[dict[str, Any]] = []
+        with self._connect() as conn, conn.cursor() as cur:
+            cur.execute(
+                """
+                SELECT feature_id, name, basin_code, design_capacity_mw, hydraulic_head_m,
+                       longitude, latitude, thing_id
+                FROM existing_plants
+                WHERE thing_id IS NOT NULL
+                ORDER BY COALESCE(design_capacity_mw, 0) DESC
+                """
+            )
+            for r in cur.fetchall():
+                linked.append(
+                    {
+                        "thing_id": r["thing_id"],
+                        "kind": "existing_plant",
+                        "catalog_id": r["feature_id"],
+                        "name": r["name"],
+                        "basin_code": r["basin_code"],
+                        "power_mw": r["design_capacity_mw"],
+                        "net_head_m": r["hydraulic_head_m"],
+                        "longitude": r["longitude"],
+                        "latitude": r["latitude"],
+                    }
+                )
+            cur.execute(
+                """
+                SELECT site_id, basin_code, power_mw, net_head_m,
+                       intake_lon, intake_lat, powerhouse_lon, powerhouse_lat, thing_id
+                FROM candidate_sites
+                WHERE thing_id IS NOT NULL
+                ORDER BY annual_energy_gwh DESC
+                """
+            )
+            for r in cur.fetchall():
+                linked.append(
+                    {
+                        "thing_id": r["thing_id"],
+                        "kind": "candidate_site",
+                        "catalog_id": r["site_id"],
+                        "name": f"Candidate {r['site_id']}",
+                        "basin_code": r["basin_code"],
+                        "power_mw": r["power_mw"],
+                        "net_head_m": r["net_head_m"],
+                        "longitude": (float(r["intake_lon"]) + float(r["powerhouse_lon"])) * 0.5,
+                        "latitude": (float(r["intake_lat"]) + float(r["powerhouse_lat"])) * 0.5,
+                    }
+                )
+        return linked
 
 
 def validate_profile(profile: str) -> str | None:

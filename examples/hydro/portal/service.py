@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+import urllib.parse
 from typing import Any, Callable
 
 from examples.hydro.portal.basins import BASIN_CODES
@@ -10,6 +11,10 @@ from examples.hydro.portal.repository import (
     HydroRepository,
     SiteFilters,
     validate_profile,
+)
+from examples.hydro.portal.twin_client import (
+    HydroTwinController,
+    build_default_twin_controller,
 )
 
 VALID_RISK_CLASSES = ("low", "medium", "high")
@@ -57,9 +62,11 @@ class HydroPortalService:
         self,
         repo: HydroRepository,
         martin_url: str | None = None,
+        twin_controller: HydroTwinController | None = None,
     ) -> None:
         self.repo = repo
         self.martin_url = martin_url.rstrip("/") if martin_url else None
+        self.twins = twin_controller or build_default_twin_controller(repo)
         self._extension_handlers: dict[str, Callable[[dict[str, list[str]]], ApiResponse]] = {}
 
     @property
@@ -207,7 +214,7 @@ class HydroPortalService:
         if path == "/api/sites":
             return self.list_sites(query)
         if path.startswith("/api/sites/"):
-            site_id = path[len("/api/sites/") :].strip("/")
+            site_id = urllib.parse.unquote(path[len("/api/sites/") :].strip("/"))
             if site_id and "/" not in site_id:
                 return self.site_passport(site_id)
         if path == "/api/plants":
@@ -228,4 +235,29 @@ class HydroPortalService:
         if path.startswith("/api/geojson/"):
             layer = path[len("/api/geojson/") :].strip("/")
             return self.geojson_layer(layer, query)
+        if path == "/api/twins":
+            status, body = self.twins.list_twins()
+            return ApiResponse(status, body)
+        if path.startswith("/api/twins/") and path.endswith("/telemetry"):
+            raw_tid = path[len("/api/twins/") : -len("/telemetry")].strip("/")
+            thing_id = urllib.parse.unquote(raw_tid)
+            if thing_id:
+                status, body = self.twins.get_twin_telemetry(thing_id)
+                return ApiResponse(status, body)
+        return None
+
+    def dispatch_api_post(self, path: str, payload: dict[str, Any] | None) -> ApiResponse | None:
+        """Dispatch JSON API POST requests; returns None if path is not a handled POST route."""
+        if path.startswith("/api/sites/") and path.endswith("/promote"):
+            raw_sid = path[len("/api/sites/") : -len("/promote")].strip("/")
+            site_id = urllib.parse.unquote(raw_sid)
+            if site_id:
+                status, body = self.twins.promote_site(site_id, payload)
+                return ApiResponse(status, body)
+        if path.startswith("/api/twins/") and path.endswith("/scenario"):
+            raw_tid = path[len("/api/twins/") : -len("/scenario")].strip("/")
+            thing_id = urllib.parse.unquote(raw_tid)
+            if thing_id:
+                status, body = self.twins.set_twin_scenario(thing_id, payload or {})
+                return ApiResponse(status, body)
         return None
