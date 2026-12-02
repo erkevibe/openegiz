@@ -5,7 +5,7 @@
  */
 
 import { onLangChange, t } from './i18n.js';
-import { basinShort } from './passport.js';
+import { basinShort, formatNumber } from './passport.js';
 
 const SCENARIOS = [
   { id: 'normal', key: 'twin.scenario_normal' },
@@ -40,10 +40,7 @@ function fmtNum(reading, digits = 2) {
   }
   const num = Number(reading.value);
   if (Number.isNaN(num)) return esc(reading.value);
-  return num.toLocaleString('en-US', {
-    minimumFractionDigits: digits,
-    maximumFractionDigits: digits,
-  });
+  return formatNumber(num, digits);
 }
 
 function ecoFlowHtml(reading) {
@@ -56,24 +53,32 @@ function ecoFlowHtml(reading) {
     : `<span class="twin-pill alert">${t('twin.eco_deficit')}</span>`;
 }
 
-function renderTelemetryGrid(tel) {
-  const swotVal = tel?.swot_wse_m
-    ? `${fmtNum(tel.swot_wse_m, 2)} ${t('unit.m')}`
-    : t('twin.swot_blind_short');
+function hasReading(reading) {
+  return Boolean(reading) && reading.value !== null && reading.value !== undefined;
+}
+
+function telCell(labelKey, valueHtml, unitText = '') {
   return `
-    <div class="spec-grid twin-telemetry-grid">
-      <div class="spec-label">${t('twin.tel_power')}</div>
-      <div class="spec-val copper">${fmtNum(tel?.power_mw, 2)} ${t('unit.mw')}</div>
-      <div class="spec-label">${t('twin.tel_discharge')}</div>
-      <div class="spec-val">${fmtNum(tel?.discharge_m3s, 2)} ${t('unit.m3s')}</div>
-      <div class="spec-label">${t('twin.tel_net_head')}</div>
-      <div class="spec-val">${fmtNum(tel?.net_head_m, 1)} ${t('unit.m')}</div>
-      <div class="spec-label">${t('twin.tel_energy')}</div>
-      <div class="spec-val">${fmtNum(tel?.energy_mwh, 1)} ${t('twin.unit_mwh')}</div>
-      <div class="spec-label">${t('twin.tel_eco_flow')}</div>
-      <div class="spec-val">${ecoFlowHtml(tel?.eco_flow_ok)}</div>
-      <div class="spec-label">${t('twin.tel_swot_wse')}</div>
-      <div class="spec-val">${swotVal}</div>
+    <div class="tel-cell">
+      <span class="tel-label">${t(labelKey)}</span>
+      <span class="tel-val">${valueHtml}${unitText ? `<span class="tel-unit">${unitText}</span>` : ''}</span>
+    </div>
+  `;
+}
+
+/** Live readouts as a ruled 2-column matrix (same grammar as the passport KPI tiles). */
+function renderTelemetryGrid(tel) {
+  const swot = hasReading(tel?.swot_wse_m)
+    ? telCell('twin.tel_swot_wse', fmtNum(tel.swot_wse_m, 2), t('unit.m'))
+    : telCell('twin.tel_swot_wse', `<span class="twin-pill muted">${t('twin.swot_blind_short')}</span>`);
+  return `
+    <div class="twin-telemetry-grid">
+      ${telCell('twin.tel_power', fmtNum(tel?.power_mw, 2), hasReading(tel?.power_mw) ? t('unit.mw') : '')}
+      ${telCell('twin.tel_discharge', fmtNum(tel?.discharge_m3s, 2), hasReading(tel?.discharge_m3s) ? t('unit.m3s') : '')}
+      ${telCell('twin.tel_net_head', fmtNum(tel?.net_head_m, 1), hasReading(tel?.net_head_m) ? t('unit.m') : '')}
+      ${telCell('twin.tel_energy', fmtNum(tel?.energy_mwh, 1), hasReading(tel?.energy_mwh) ? t('twin.unit_mwh') : '')}
+      ${telCell('twin.tel_eco_flow', ecoFlowHtml(tel?.eco_flow_ok))}
+      ${swot}
     </div>
   `;
 }
@@ -117,7 +122,7 @@ async function renderPassportTwinTab(container, passport) {
   container.innerHTML = `
     <div class="twin-card">
       <div class="twin-status-row">
-        <span class="twin-pill ok">${t('twin.status_live')}</span>
+        <span class="twin-pill ok live">${t('twin.status_live')}</span>
         <code class="twin-id-code">${esc(thingId)}</code>
       </div>
       <div class="twin-loading">${t('twin.loading_telemetry')}</div>
@@ -147,7 +152,7 @@ async function renderPassportTwinTab(container, passport) {
   container.innerHTML = `
     <div class="twin-card">
       <div class="twin-status-row">
-        <span class="twin-pill ok">${t('twin.status_live')}</span>
+        <span class="twin-pill ok live">${t('twin.status_live')}</span>
         <code class="twin-id-code">${esc(thingId)}</code>
       </div>
 
@@ -242,21 +247,26 @@ async function renderTwinsWorkspace(container) {
             ? tw.name || tw.thing_id
             : t('passport.site_title', {
                 basin: basinShort(tw.basin_code),
-                mw: Number(tw.power_mw ?? tel.power_mw?.value ?? 0).toFixed(1),
+                mw: formatNumber(Number(tw.power_mw ?? tel.power_mw?.value ?? 0), 1),
               });
           const options = SCENARIOS.map(
             (s) =>
               `<option value="${s.id}"${s.id === (tw.scenario_mode || 'normal') ? ' selected' : ''}>${t(s.key)}</option>`
           ).join('');
+          const inactive = !hasReading(tel.power_mw);
+          const numCell = (reading, digits, unitKey) =>
+            hasReading(reading)
+              ? `${fmtNum(reading, digits)}<span class="twin-num-unit">${t(unitKey)}</span>`
+              : t('status.missing');
           return `
-            <tr>
+            <tr class="twin-row${inactive ? ' is-inactive' : ''}">
               <td>
                 <div class="twin-row-name">${esc(title)}</div>
                 <div class="twin-row-meta">${esc(kindText)} · ${esc(basinText)}</div>
-                <button type="button" class="id-chip twin-copy-id" translate="no" title="${esc(t('passport.copy_id'))}" data-copy="${esc(tw.thing_id)}">${esc(tw.thing_id)}</button>
+                <button type="button" class="id-chip twin-copy-id" translate="no" title="${esc(tw.thing_id)}&#10;${esc(t('passport.copy_id'))}" data-copy="${esc(tw.thing_id)}">${esc(tw.thing_id)}</button>
               </td>
-              <td class="num">${fmtNum(tel.power_mw, 2)} ${t('unit.mw')}</td>
-              <td class="num">${fmtNum(tel.discharge_m3s, 2)} ${t('unit.m3s')}</td>
+              <td class="num">${numCell(tel.power_mw, 2, 'unit.mw')}</td>
+              <td class="num">${numCell(tel.discharge_m3s, 2, 'unit.m3s')}</td>
               <td>${ecoFlowHtml(tel.eco_flow_ok)}</td>
               <td>
                 <select class="survey-select twin-inline-scenario" aria-label="${esc(t('twin.scenario_title'))}" data-thing-id="${esc(tw.thing_id)}" data-catalog-id="${esc(tw.catalog_id || '')}">
@@ -294,8 +304,8 @@ async function renderTwinsWorkspace(container) {
           <thead>
             <tr>
               <th scope="col">${t('twin.col_twin')}</th>
-              <th scope="col">${t('twin.tel_power')}</th>
-              <th scope="col">${t('twin.tel_discharge')}</th>
+              <th scope="col" class="num">${t('twin.tel_power')}</th>
+              <th scope="col" class="num">${t('twin.tel_discharge')}</th>
               <th scope="col">${t('twin.tel_eco_flow')}</th>
               <th scope="col">${t('twin.scenario_title')}</th>
               <th scope="col">${t('twin.col_links')}</th>

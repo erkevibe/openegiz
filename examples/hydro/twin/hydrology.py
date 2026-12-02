@@ -83,10 +83,33 @@ class HydroAssetSpec:
     swot_baseline_wse_m: float | None = None
     scenario_mode: str = "normal"
     catalog_id: str = ""
+    rated_power_mw: float | None = None
+
+    def rated_power_cap_mw(self) -> float:
+        """Nameplate power the live twin may not exceed.
+
+        Uses the catalogue capacity when known. Otherwise it is derived the same way the catalogue
+        derives it: candidate sites divert design flow minus the environmental flow, while existing
+        plants were specified from capacity so their design flow already is the turbine flow.
+        """
+        if self.rated_power_mw is not None and float(self.rated_power_mw) > 0:
+            return float(self.rated_power_mw)
+        q_turbine = float(self.q_design_m3s)
+        if self.asset_kind == "candidate_site":
+            q_turbine = max(0.0, q_turbine - float(self.eco_flow_m3s))
+        return _HYDROPOWER_COEFF_MW * q_turbine * float(self.net_head_m)
 
     def is_glacial_regime(self) -> bool:
         """Glacial mountain rivers peak in summer (Jul-Aug); snowmelt steppe rivers peak in spring."""
         return int(self.glacier_presence or 0) > 0
+
+
+def _positive_or_none(value: Any) -> float | None:
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return None
+    return number if number > 0 else None
 
 
 def derive_twin_hydro_attributes(record: dict[str, Any]) -> tuple[int, bool, float | None]:
@@ -182,7 +205,7 @@ def compute_seasonal_telemetry(
     stage_ratio = (discharge / max(0.1, q_avg)) ** 0.35 - 1.0
     net_head = max(1.0, float(spec.net_head_m) * (1.0 + 0.015 * max(-1.0, min(1.5, stage_ratio))))
 
-    power_mw = max(0.0, _HYDROPOWER_COEFF_MW * q_turbine * net_head)
+    power_mw = min(spec.rated_power_cap_mw(), max(0.0, _HYDROPOWER_COEFF_MW * q_turbine * net_head))
     energy_mwh = max(0.0, float(prev_energy_mwh)) + power_mw * max(0.0, float(dt_hours))
 
     features: dict[str, dict[str, Any]] = {
@@ -274,6 +297,7 @@ def build_candidate_site_twin_definition(
         swot_baseline_wse_m=swot_baseline_wse_m,
         scenario_mode=scenario,
         catalog_id=site_id,
+        rated_power_mw=_positive_or_none(site.get("power_mw")),
     )
     initial_telemetry = compute_seasonal_telemetry(spec, day_of_year=150.0, scenario_mode=scenario)
 
@@ -304,6 +328,7 @@ def build_candidate_site_twin_definition(
                 "glacier_presence": int(glacier_presence),
                 "swot_visible": bool(swot_visible),
                 "swot_baseline_wse_m": swot_baseline_wse_m,
+                "rated_power_mw": spec.rated_power_mw,
             },
         },
         "features": _wrap_ditto_features(initial_telemetry),
@@ -360,6 +385,7 @@ def build_existing_plant_twin_definition(
         swot_baseline_wse_m=swot_baseline_wse_m,
         scenario_mode=scenario,
         catalog_id=feature_id,
+        rated_power_mw=cap_mw,
     )
     initial_telemetry = compute_seasonal_telemetry(spec, day_of_year=150.0, scenario_mode=scenario)
 
@@ -389,6 +415,7 @@ def build_existing_plant_twin_definition(
                 "glacier_presence": int(glacier_presence),
                 "swot_visible": bool(swot_visible),
                 "swot_baseline_wse_m": swot_baseline_wse_m,
+                "rated_power_mw": spec.rated_power_mw,
             },
         },
         "features": _wrap_ditto_features(initial_telemetry),
@@ -440,4 +467,5 @@ def spec_from_ditto_thing(thing: dict[str, Any]) -> HydroAssetSpec | None:
         ),
         scenario_mode=scenario,
         catalog_id=str(attrs.get("site_id") or attrs.get("feature_id") or ""),
+        rated_power_mw=_positive_or_none(hp.get("rated_power_mw")),
     )

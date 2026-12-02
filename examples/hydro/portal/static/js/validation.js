@@ -5,6 +5,7 @@
  */
 
 import { onLangChange, t } from './i18n.js';
+import { formatNumber } from './passport.js';
 
 let cachedValidation = null;
 let activeScope = 'overall';
@@ -25,10 +26,7 @@ function fmtNum(val, digits = 1) {
   if (val === null || val === undefined || Number.isNaN(Number(val))) {
     return t('status.missing');
   }
-  return Number(val).toLocaleString('en-US', {
-    minimumFractionDigits: digits,
-    maximumFractionDigits: digits,
-  });
+  return formatNumber(val, digits);
 }
 
 function fmtSigned(val, digits = 1) {
@@ -69,38 +67,73 @@ function switchToAtlasAndInspectPlant(plant) {
   portal.selectPlant(plant.feature_id);
 }
 
-const AXIS_INK = '#3d4a55';
+const AXIS_INK = '#3a4650';
+const AXIS_RULE = '#b9b09f';
+const GRID_RULE = '#e2dccf';
+const PLOT_BG = '#fbfaf6';
+const MOUNTAIN_INK = '#0f5c8a';
+const LOWLAND_INK = '#3a4650';
+const REF_LINE_INK = '#55606a';
+const SWOT_INK = '#6b3fa0';
+const MONO = 'IBM Plex Mono, ui-monospace, monospace';
+const SANS = 'IBM Plex Sans, system-ui, sans-serif';
 
-function buildScatterSvg({ titleKey, unitKey, points, actualKey, predKey, stats }) {
-  const width = 340;
-  const height = 184;
-  const padL = 56;
+/** 1 / 2 / 5 x 10^n tick ladder from 0 to a rounded maximum covering `maxVal`. */
+function niceAxis(maxVal, target = 4) {
+  const raw = Math.max(1e-9, maxVal) / target;
+  const mag = 10 ** Math.floor(Math.log10(raw));
+  const err = raw / mag;
+  const step = Math.max(1, mag * (err >= 7.07 ? 10 : err >= 3.16 ? 5 : err >= 1.41 ? 2 : 1));
+  const top = Math.max(step, Math.ceil((maxVal * 1.04) / step) * step);
+  const ticks = [];
+  for (let v = 0; v <= top + step * 1e-6; v += step) ticks.push(Math.round(v));
+  return { ticks, top };
+}
+
+/** SVG user-space width that renders close to 1:1 inside one scatter card. */
+function scatterWidthFor(container) {
+  const viewW = container?.clientWidth || 1280;
+  const inner = Math.min(viewW, 1360) - 48;
+  if (viewW <= 900) return Math.round(Math.max(260, Math.min(560, inner - 26)));
+  const gap = viewW <= 1240 ? 8 : 12;
+  const card = (inner - gap * 2) / 3 - 26;
+  return Math.round(Math.max(240, Math.min(520, card)));
+}
+
+function buildScatterSvg({ titleKey, unitKey, points, actualKey, predKey, stats, width = 340 }) {
+  const height = Math.round(width * 0.56);
   const padR = 12;
-  const padT = 10;
-  const padB = 34;
-  const plotW = width - padL - padR;
+  const padT = 8;
+  const padB = 32;
   const plotH = height - padT - padB;
 
   const valid = points.filter(
     (p) => p[actualKey] !== null && p[actualKey] !== undefined && p[predKey] !== null && p[predKey] !== undefined
   );
   const maxVal = Math.max(1, ...valid.map((p) => Math.max(Number(p[actualKey]), Number(p[predKey]))));
-  const niceMax = Math.ceil(maxVal * 1.12);
+  const axis = niceAxis(maxVal, width < 300 ? 3 : 4);
+  const niceMax = axis.top;
+  // Left margin = rotated axis title (~18px) + widest tick label (11px mono ~ 6.7px/char) + tick gap.
+  const longestTick = Math.max(...axis.ticks.map((v) => v.toLocaleString('en-US').length));
+  const padL = Math.round(26 + longestTick * 6.7 + 4);
+  const plotW = width - padL - padR;
 
   const sx = (v) => padL + (Math.max(0, Number(v)) / niceMax) * plotW;
   const sy = (v) => padT + plotH - (Math.max(0, Number(v)) / niceMax) * plotH;
 
-  const gridLines = [0, 0.5, 1.0]
-    .map((f) => {
-      const val = niceMax * f;
-      const x = sx(val).toFixed(1);
-      const y = sy(val).toFixed(1);
-      const label = Math.round(val).toLocaleString('en-US');
+  const gridLines = axis.ticks
+    .map((val) => {
+      const x = (Math.round(sx(val)) + 0.5).toFixed(1);
+      const y = (Math.round(sy(val)) + 0.5).toFixed(1);
+      const label = formatNumber(val, 0);
+      const anchor = val === 0 ? 'start' : val === niceMax ? 'end' : 'middle';
       return `
-        <line x1="${padL}" y1="${y}" x2="${padL + plotW}" y2="${y}" stroke="#dce2e7" stroke-width="1" />
-        <line x1="${x}" y1="${padT}" x2="${x}" y2="${padT + plotH}" stroke="#eceff2" stroke-width="1" />
-        <text x="${padL - 6}" y="${Number(y) + 4}" text-anchor="end" font-size="11" fill="${AXIS_INK}" font-family="var(--font-mono)">${label}</text>
-        <text x="${x}" y="${padT + plotH + 14}" text-anchor="${f === 1 ? 'end' : f === 0 ? 'start' : 'middle'}" font-size="11" fill="${AXIS_INK}" font-family="var(--font-mono)">${label}</text>
+        <line x1="${padL}" y1="${y}" x2="${padL + plotW}" y2="${y}" stroke="${GRID_RULE}" stroke-width="1" />
+        <line x1="${x}" y1="${padT}" x2="${x}" y2="${padT + plotH}" stroke="${GRID_RULE}" stroke-width="1" />
+        <line x1="${padL - 4}" y1="${y}" x2="${padL}" y2="${y}" stroke="${AXIS_RULE}" stroke-width="1" />
+        <line x1="${x}" y1="${padT + plotH}" x2="${x}" y2="${padT + plotH + 4}" stroke="${AXIS_RULE}" stroke-width="1" />
+        <text x="${padL - 7}" y="${Number(y) + 4}" text-anchor="end" font-size="11" fill="${AXIS_INK}" font-family="${MONO}">${label}</text>
+        <text x="${x}" y="${padT + plotH + 16}" text-anchor="${anchor}" font-size="11" fill="${AXIS_INK}" font-family="${MONO}">${label}</text>
       `;
     })
     .join('');
@@ -109,9 +142,12 @@ function buildScatterSvg({ titleKey, unitKey, points, actualKey, predKey, stats 
     .map((p) => {
       const cx = sx(p[actualKey]).toFixed(1);
       const cy = sy(p[predKey]).toFixed(1);
-      const fill = p.typology === 'mountain_diversion' ? '#c84b31' : '#184e77';
+      const mountain = p.typology === 'mountain_diversion';
       const tip = `${p.name}: ${fmtNum(p[actualKey], 1)} → ${fmtNum(p[predKey], 1)} ${t(unitKey)}`;
-      return `<circle class="val-scatter-pt" data-feature-id="${esc(p.feature_id)}" cx="${cx}" cy="${cy}" r="4.3" fill="${fill}" fill-opacity="0.82" stroke="#fafbfd" stroke-width="1"><title>${esc(tip)}</title></circle>`;
+      const paint = mountain
+        ? `fill="${MOUNTAIN_INK}" fill-opacity="0.78" stroke="${PLOT_BG}" stroke-width="1"`
+        : `fill="${PLOT_BG}" fill-opacity="0.9" stroke="${LOWLAND_INK}" stroke-width="1.5"`;
+      return `<circle class="val-scatter-pt" data-feature-id="${esc(p.feature_id)}" cx="${cx}" cy="${cy}" r="4" ${paint}><title>${esc(tip)}</title></circle>`;
     })
     .join('');
 
@@ -130,12 +166,13 @@ function buildScatterSvg({ titleKey, unitKey, points, actualKey, predKey, stats 
         <div><dt>${t('validation.stat_r2')}</dt><dd>${fmtNum(st.r2, 2)}</dd></div>
       </dl>
       <svg class="val-scatter-svg" viewBox="0 0 ${width} ${height}" role="img" aria-label="${esc(t(titleKey))}">
-        <rect x="${padL}" y="${padT}" width="${plotW}" height="${plotH}" fill="#fafbfd" stroke="#c7d0d7" stroke-width="1" />
-        ${gridLines}
-        <line x1="${sx(0).toFixed(1)}" y1="${sy(0).toFixed(1)}" x2="${sx(niceMax).toFixed(1)}" y2="${sy(niceMax).toFixed(1)}" stroke="#6b3fa0" stroke-width="1.2" stroke-dasharray="4 3" />
+        <rect x="${padL}" y="${padT}" width="${plotW}" height="${plotH}" fill="${PLOT_BG}" />
+        <g shape-rendering="crispEdges">${gridLines}</g>
+        <path d="M${padL + 0.5},${padT} V${padT + plotH + 0.5} H${padL + plotW}" fill="none" stroke="${AXIS_RULE}" stroke-width="1" shape-rendering="crispEdges" />
+        <line x1="${sx(0).toFixed(1)}" y1="${sy(0).toFixed(1)}" x2="${sx(niceMax).toFixed(1)}" y2="${sy(niceMax).toFixed(1)}" stroke="${REF_LINE_INK}" stroke-width="1.2" stroke-dasharray="4 3" />
         ${circles}
-        <text x="${padL + plotW / 2}" y="${height - 3}" text-anchor="middle" font-size="11" fill="${AXIS_INK}">${t('validation.axis_actual')}</text>
-        <text x="12" y="${padT + plotH / 2}" text-anchor="middle" font-size="11" fill="${AXIS_INK}" transform="rotate(-90 12 ${padT + plotH / 2})">${t('validation.axis_predicted')}</text>
+        <text x="${padL + plotW / 2}" y="${height - 3}" text-anchor="middle" font-size="11" font-weight="500" font-family="${SANS}" fill="${AXIS_INK}">${t('validation.axis_actual')}</text>
+        <text x="11" y="${padT + plotH / 2}" text-anchor="middle" font-size="11" font-weight="500" font-family="${SANS}" fill="${AXIS_INK}" transform="rotate(-90 11 ${padT + plotH / 2})">${t('validation.axis_predicted')}</text>
       </svg>
     </figure>
   `;
@@ -170,13 +207,22 @@ function renderValidationView(container) {
     return true;
   });
 
+  const scatterWidth = scatterWidthFor(container);
   const plotsHtml = [
     ['capacity_mw', 'validation.metric_capacity', 'unit.mw', 'actual_capacity_mw', 'pred_capacity_mw'],
     ['annual_generation_gwh', 'validation.metric_generation', 'unit.gwh_yr', 'actual_generation_gwh', 'pred_generation_gwh'],
     ['hydraulic_head_m', 'validation.metric_head', 'unit.m', 'actual_head_m', 'pred_head_m'],
   ]
     .map(([statKey, titleKey, unitKey, actualKey, predKey]) =>
-      buildScatterSvg({ titleKey, unitKey, points: filtered, actualKey, predKey, stats: scopeStats[statKey] })
+      buildScatterSvg({
+        titleKey,
+        unitKey,
+        points: filtered,
+        actualKey,
+        predKey,
+        stats: scopeStats[statKey],
+        width: scatterWidth,
+      })
     )
     .join('');
 
@@ -186,11 +232,13 @@ function renderValidationView(container) {
       const typClass = r.typology === 'mountain_diversion' ? 'mountain' : 'lowland';
       const res = Number(r.residual_capacity_mw);
       const resClass = Number.isFinite(res) ? (res < 0 ? 'neg' : 'pos') : '';
+      // Plants the model could not locate are excluded from the statistics: grayscale row.
+      const excluded = r.matched === false;
       return `
-        <tr class="val-row" data-feature-id="${esc(r.feature_id)}" tabindex="0">
+        <tr class="val-row${excluded ? ' is-excluded' : ''}" data-feature-id="${esc(r.feature_id)}" tabindex="0">
           <td class="plant-name">${esc(r.name)}<span class="plant-id" translate="no">${esc(r.feature_id)}</span></td>
-          <td>${esc(r.river_name || t('status.missing'))}</td>
-          <td><span class="val-typ-tag ${typClass}">${t(typKey)}</span></td>
+          <td class="val-river">${esc(r.river_name || t('status.missing'))}</td>
+          <td class="val-typ"><span class="val-typ-tag ${typClass}">${t(typKey)}</span>${excluded ? `<span class="val-match-tag">${t('validation.unmatched')}</span>` : ''}</td>
           <td class="num">${fmtNum(r.actual_capacity_mw, 1)}</td>
           <td class="num">${fmtNum(r.pred_capacity_mw, 1)}</td>
           <td class="num residual ${resClass}">${fmtSigned(r.residual_capacity_mw, 1)}</td>
@@ -247,14 +295,14 @@ function renderValidationView(container) {
               <th scope="col">${t('validation.col_plant')}</th>
               <th scope="col">${t('field.river_name')}</th>
               <th scope="col">${t('validation.col_typology')}</th>
-              <th scope="col" class="num">${t('validation.col_act_mw')}</th>
-              <th scope="col" class="num">${t('validation.col_pred_mw')}</th>
-              <th scope="col" class="num">${t('validation.col_res_mw')}</th>
-              <th scope="col" class="num">${t('validation.col_act_gwh')}</th>
-              <th scope="col" class="num">${t('validation.col_pred_gwh')}</th>
-              <th scope="col" class="num">${t('validation.col_act_head')}</th>
-              <th scope="col" class="num">${t('validation.col_pred_head')}</th>
-              <th scope="col" class="num">${t('validation.col_dist_km')}</th>
+              <th scope="col" class="num" title="${esc(t('validation.col_act_mw_full'))}">${t('validation.col_act_mw')}</th>
+              <th scope="col" class="num" title="${esc(t('validation.col_pred_mw_full'))}">${t('validation.col_pred_mw')}</th>
+              <th scope="col" class="num" title="${esc(t('validation.col_res_mw_full'))}">${t('validation.col_res_mw')}</th>
+              <th scope="col" class="num" title="${esc(t('validation.col_act_gwh_full'))}">${t('validation.col_act_gwh')}</th>
+              <th scope="col" class="num" title="${esc(t('validation.col_pred_gwh_full'))}">${t('validation.col_pred_gwh')}</th>
+              <th scope="col" class="num" title="${esc(t('validation.col_act_head_full'))}">${t('validation.col_act_head')}</th>
+              <th scope="col" class="num" title="${esc(t('validation.col_pred_head_full'))}">${t('validation.col_pred_head')}</th>
+              <th scope="col" class="num" title="${esc(t('validation.col_dist_km_full'))}">${t('validation.col_dist_km')}</th>
             </tr>
           </thead>
           <tbody>${rowsHtml}</tbody>
@@ -326,7 +374,7 @@ function buildWseSparklineSvg(observations) {
     .map((o, i) => `${sx(i).toFixed(1)},${sy(Number(o.wse_m)).toFixed(1)}`)
     .join(' ');
   const dots = observations
-    .map((o, i) => `<circle cx="${sx(i).toFixed(1)}" cy="${sy(Number(o.wse_m)).toFixed(1)}" r="2.2" fill="#6b3fa0"><title>${esc(o.time_str)}: ${fmtNum(o.wse_m, 2)} m</title></circle>`)
+    .map((o, i) => `<circle cx="${sx(i).toFixed(1)}" cy="${sy(Number(o.wse_m)).toFixed(1)}" r="2.2" fill="${SWOT_INK}"><title>${esc(o.time_str)}: ${fmtNum(o.wse_m, 2)} m</title></circle>`)
     .join('');
 
   const firstDate = (observations[0].time_str || '').slice(0, 10);
@@ -334,13 +382,13 @@ function buildWseSparklineSvg(observations) {
 
   return `
     <svg class="swot-sparkline" viewBox="0 0 ${w} ${h}" role="img" aria-label="${esc(t('swot.wse_series'))}">
-      <rect x="${padL}" y="${padT}" width="${pw}" height="${ph}" fill="#fafbfd" stroke="#c7d0d7" stroke-width="1" />
-      <polyline points="${poly}" fill="none" stroke="#6b3fa0" stroke-width="1.6" />
+      <rect x="${padL}" y="${padT}" width="${pw}" height="${ph}" fill="${PLOT_BG}" stroke="${AXIS_RULE}" stroke-width="1" />
+      <polyline points="${poly}" fill="none" stroke="${SWOT_INK}" stroke-width="1.6" />
       ${dots}
-      <text x="${padL - 4}" y="${padT + 8}" text-anchor="end" font-size="10.5" fill="#3d4a55" font-family="var(--font-mono)">${hi.toFixed(1)}</text>
-      <text x="${padL - 4}" y="${padT + ph}" text-anchor="end" font-size="10.5" fill="#3d4a55" font-family="var(--font-mono)">${lo.toFixed(1)}</text>
-      <text x="${padL}" y="${h - 4}" text-anchor="start" font-size="10.5" fill="#3d4a55" font-family="var(--font-mono)">${esc(firstDate)}</text>
-      <text x="${padL + pw}" y="${h - 4}" text-anchor="end" font-size="10.5" fill="#3d4a55" font-family="var(--font-mono)">${esc(lastDate)}</text>
+      <text x="${padL - 4}" y="${padT + 8}" text-anchor="end" font-size="11" fill="${AXIS_INK}" font-family="${MONO}">${hi.toFixed(1)}</text>
+      <text x="${padL - 4}" y="${padT + ph}" text-anchor="end" font-size="11" fill="${AXIS_INK}" font-family="${MONO}">${lo.toFixed(1)}</text>
+      <text x="${padL}" y="${h - 4}" text-anchor="start" font-size="11" fill="${AXIS_INK}" font-family="${MONO}">${esc(firstDate)}</text>
+      <text x="${padL + pw}" y="${h - 4}" text-anchor="end" font-size="11" fill="${AXIS_INK}" font-family="${MONO}">${esc(lastDate)}</text>
     </svg>
   `;
 }
@@ -448,6 +496,20 @@ export function initValidationAndSwot() {
   if (!window.HydroPortal) return;
   window.HydroPortal.registerTopView('validation', (container) => renderValidationView(container));
   window.HydroPortal.registerPassportTab('swot', (panel, passport) => renderPassportSwotTab(panel, passport));
+
+  // Scatter geometry follows the card width; re-render when the viewport changes.
+  let resizeTimer = 0;
+  window.addEventListener('resize', () => {
+    window.clearTimeout(resizeTimer);
+    resizeTimer = window.setTimeout(() => {
+      if (activeViewContainer && cachedValidation && !activeViewContainer.classList.contains('hidden')) {
+        const search = activeViewContainer.querySelector('#val-search-input');
+        const hadFocus = search && document.activeElement === search;
+        renderValidationView(activeViewContainer);
+        if (hadFocus) activeViewContainer.querySelector('#val-search-input')?.focus();
+      }
+    }, 150);
+  });
 
   onLangChange(() => {
     if (activeViewContainer && !activeViewContainer.classList.contains('hidden')) {

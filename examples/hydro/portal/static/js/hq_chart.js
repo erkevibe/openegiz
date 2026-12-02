@@ -15,10 +15,27 @@ const Q_MAX = 1000.0;
 const H_MIN = 2.0;
 const H_MAX = 1000.0;
 
+// Envelope tints by turbine class. Copper is reserved for the selected point, so the
+// envelopes use the neutral / hydro / ochre / teal ramp regardless of server colours.
+const ENVELOPE_INK = {
+  pelton: '#3a4650',
+  turgo: '#9a6b2f',
+  francis: '#0f5c8a',
+  kaplan: '#1f7a6e',
+};
+const AXIS_INK = '#3a4650';
+const AXIS_RULE = '#b9b09f';
+const GRID_MAJOR = '#ddd6c8';
+const GRID_MINOR = '#ece7dd';
+const PLOT_BG = '#fbfaf6';
+const SELECT_INK = '#c84b31';
+const MONO = 'IBM Plex Mono, ui-monospace, monospace';
+const SANS = 'IBM Plex Sans, system-ui, sans-serif';
+
 const FALLBACK_ENVELOPES = [
   {
     turbine_class: 'Pelton',
-    color: '#c84b31',
+    color: '#3a4650',
     label_point: [1.0, 360.0],
     polygon: [
       [0.1, 100.0],
@@ -44,7 +61,7 @@ const FALLBACK_ENVELOPES = [
   },
   {
     turbine_class: 'Francis',
-    color: '#184e77',
+    color: '#0f5c8a',
     label_point: [45.0, 95.0],
     polygon: [
       [0.1, 30.0],
@@ -99,8 +116,8 @@ export class HydroHqChart {
     this.container.innerHTML = '';
 
     const W = 336;
-    const H = 228;
-    const pad = { top: 14, right: 14, bottom: 34, left: 40 };
+    const H = 232;
+    const pad = { top: 10, right: 12, bottom: 34, left: 40 };
     const plotW = W - pad.left - pad.right;
     const plotH = H - pad.top - pad.bottom;
 
@@ -117,6 +134,7 @@ export class HydroHqChart {
       const ch = clamp(Number(h || H_MIN), H_MIN, H_MAX);
       return pad.top + plotH - ((Math.log10(ch) - logHMin) / (logHMax - logHMin)) * plotH;
     };
+    const crisp = (v) => (Math.round(v) + 0.5).toFixed(1);
 
     const svg = svgEl('svg', {
       viewBox: `0 0 ${W} ${H}`,
@@ -126,29 +144,44 @@ export class HydroHqChart {
     });
 
     // Plot background
-    svg.appendChild(
-      svgEl('rect', {
-        x: pad.left,
-        y: pad.top,
-        width: plotW,
-        height: plotH,
-        fill: '#fafbfd',
-        stroke: '#c7d0d7',
-        'stroke-width': 1,
-      })
-    );
+    svg.appendChild(svgEl('rect', { x: pad.left, y: pad.top, width: plotW, height: plotH, fill: PLOT_BG }));
 
-    // 1. Turbine operating envelope polygons
+    // 1. Hairline logarithmic grid: minor lines at 2..9 x 10^n, major lines at decades
+    const grid = svgEl('g', { 'shape-rendering': 'crispEdges' });
+    for (let exp = -1; exp < 3; exp += 1) {
+      for (let m = 2; m <= 9; m += 1) {
+        const x = crisp(xOf(m * 10 ** exp));
+        grid.appendChild(svgEl('line', { x1: x, y1: pad.top, x2: x, y2: pad.top + plotH, stroke: GRID_MINOR, 'stroke-width': 1 }));
+      }
+    }
+    for (let exp = 0; exp < 3; exp += 1) {
+      for (let m = 1; m <= 9; m += 1) {
+        const h = m * 10 ** exp;
+        if (h <= H_MIN || h >= H_MAX) continue;
+        const y = crisp(yOf(h));
+        grid.appendChild(
+          svgEl('line', { x1: pad.left, y1: y, x2: pad.left + plotW, y2: y, stroke: m === 1 ? GRID_MAJOR : GRID_MINOR, 'stroke-width': 1 })
+        );
+      }
+    }
+    for (const qt of [0.1, 1, 10, 100, 1000]) {
+      const x = crisp(xOf(qt));
+      grid.appendChild(svgEl('line', { x1: x, y1: pad.top, x2: x, y2: pad.top + plotH, stroke: GRID_MAJOR, 'stroke-width': 1 }));
+    }
+    svg.appendChild(grid);
+
+    // 2. Turbine operating envelope polygons
     const envelopes = this.context?.envelopes?.length ? this.context.envelopes : FALLBACK_ENVELOPES;
     for (const env of envelopes) {
+      const ink = ENVELOPE_INK[String(env.turbine_class || '').toLowerCase()] || env.color || AXIS_INK;
       const pts = env.polygon.map(([q, h]) => `${xOf(q).toFixed(1)},${yOf(h).toFixed(1)}`).join(' ');
       svg.appendChild(
         svgEl('polygon', {
           points: pts,
-          fill: env.color,
-          'fill-opacity': 0.11,
-          stroke: env.color,
-          'stroke-opacity': 0.55,
+          fill: ink,
+          'fill-opacity': 0.08,
+          stroke: ink,
+          'stroke-opacity': 0.6,
           'stroke-width': 1,
         })
       );
@@ -157,61 +190,50 @@ export class HydroHqChart {
       const lbl = svgEl('text', {
         x: xOf(lq).toFixed(1),
         y: yOf(lh).toFixed(1),
-        fill: env.color,
-        'font-size': 10.5,
-        'font-weight': 700,
-        'font-family': 'IBM Plex Mono, monospace',
+        fill: ink,
+        'font-size': 11,
+        'font-weight': 600,
+        'font-family': SANS,
         'text-anchor': 'middle',
       });
       lbl.textContent = t(`turbine.${env.turbine_class.toLowerCase()}`);
       svg.appendChild(lbl);
     }
 
-    // 2. Logarithmic grid lines & tick labels
-    const qTicks = [0.1, 1, 10, 100, 1000];
-    for (const qt of qTicks) {
+    // Axis frame + tick labels
+    svg.appendChild(
+      svgEl('path', {
+        d: `M${crisp(pad.left)},${pad.top} V${crisp(pad.top + plotH)} H${pad.left + plotW}`,
+        fill: 'none',
+        stroke: AXIS_RULE,
+        'stroke-width': 1,
+        'shape-rendering': 'crispEdges',
+      })
+    );
+
+    for (const qt of [0.1, 1, 10, 100, 1000]) {
       const x = xOf(qt);
-      svg.appendChild(
-        svgEl('line', {
-          x1: x,
-          y1: pad.top,
-          x2: x,
-          y2: pad.top + plotH,
-          stroke: '#dce2e7',
-          'stroke-width': 0.75,
-        })
-      );
       const tx = svgEl('text', {
         x,
-        y: pad.top + plotH + 12,
-        fill: '#3d4a55',
-        'font-size': 10,
-        'font-family': 'IBM Plex Mono, monospace',
-        'text-anchor': 'middle',
+        y: pad.top + plotH + 13,
+        fill: AXIS_INK,
+        'font-size': 11,
+        'font-family': MONO,
+        // Edge ticks anchor inward so "0.1" never collides with the y-axis origin label.
+        'text-anchor': qt === 1000 ? 'end' : qt === 0.1 ? 'start' : 'middle',
       });
       tx.textContent = String(qt);
       svg.appendChild(tx);
     }
 
-    const hTicks = [2, 10, 30, 50, 100, 200, 1000];
-    for (const ht of hTicks) {
+    for (const ht of [2, 10, 30, 100, 300, 1000]) {
       const y = yOf(ht);
-      svg.appendChild(
-        svgEl('line', {
-          x1: pad.left,
-          y1: y,
-          x2: pad.left + plotW,
-          y2: y,
-          stroke: '#dce2e7',
-          'stroke-width': 0.75,
-        })
-      );
       const ty = svgEl('text', {
         x: pad.left - 5,
-        y: y + 3,
-        fill: '#3d4a55',
-        'font-size': 10,
-        'font-family': 'IBM Plex Mono, monospace',
+        y: y + 4,
+        fill: AXIS_INK,
+        'font-size': 11,
+        'font-family': MONO,
         'text-anchor': 'end',
       });
       ty.textContent = String(ht);
@@ -221,10 +243,11 @@ export class HydroHqChart {
     // Axis titles
     const xTitle = svgEl('text', {
       x: pad.left + plotW * 0.5,
-      y: H - 5,
-      fill: '#172026',
-      'font-size': 10.5,
-      'font-weight': 600,
+      y: H - 4,
+      fill: AXIS_INK,
+      'font-size': 11,
+      'font-weight': 500,
+      'font-family': SANS,
       'text-anchor': 'middle',
     });
     xTitle.textContent = t('hq.axis_discharge');
@@ -233,9 +256,10 @@ export class HydroHqChart {
     const yTitle = svgEl('text', {
       x: 11,
       y: pad.top + plotH * 0.5,
-      fill: '#172026',
-      'font-size': 10.5,
-      'font-weight': 600,
+      fill: AXIS_INK,
+      'font-size': 11,
+      'font-weight': 500,
+      'font-family': SANS,
       'text-anchor': 'middle',
       transform: `rotate(-90 11 ${(pad.top + plotH * 0.5).toFixed(1)})`,
     });
@@ -250,9 +274,9 @@ export class HydroHqChart {
       const dot = svgEl('circle', {
         cx: cx.toFixed(1),
         cy: cy.toFixed(1),
-        r: 2.3,
-        fill: '#184e77',
-        'fill-opacity': 0.48,
+        r: 2.2,
+        fill: '#0f5c8a',
+        'fill-opacity': 0.42,
         class: 'hq-point-hit',
       });
       const tip = svgEl('title');
@@ -272,10 +296,10 @@ export class HydroHqChart {
       const r = 3.6;
       const diamond = svgEl('polygon', {
         points: `${px},${py - r} ${px + r},${py} ${px},${py + r} ${px - r},${py}`,
-        fill: '#172026',
-        stroke: '#ffffff',
-        'stroke-width': 0.7,
-        'fill-opacity': 0.8,
+        fill: '#18222b',
+        stroke: PLOT_BG,
+        'stroke-width': 0.8,
+        'fill-opacity': 0.82,
         class: 'hq-point-hit',
       });
       const tip = svgEl('title');
@@ -298,7 +322,7 @@ export class HydroHqChart {
           y1: ay,
           x2: ax,
           y2: ay,
-          stroke: '#c84b31',
+          stroke: SELECT_INK,
           'stroke-dasharray': '3,2',
           'stroke-width': 1,
         })
@@ -309,7 +333,7 @@ export class HydroHqChart {
           y1: ay,
           x2: ax,
           y2: pad.top + plotH,
-          stroke: '#c84b31',
+          stroke: SELECT_INK,
           'stroke-dasharray': '3,2',
           'stroke-width': 1,
         })
@@ -319,8 +343,8 @@ export class HydroHqChart {
           cx: ax,
           cy: ay,
           r: 7.5,
-          fill: 'rgba(200, 75, 49, 0.2)',
-          stroke: '#c84b31',
+          fill: 'rgba(200, 75, 49, 0.16)',
+          stroke: SELECT_INK,
           'stroke-width': 1.2,
         })
       );
@@ -329,8 +353,8 @@ export class HydroHqChart {
           cx: ax,
           cy: ay,
           r: 3.6,
-          fill: '#c84b31',
-          stroke: '#ffffff',
+          fill: SELECT_INK,
+          stroke: PLOT_BG,
           'stroke-width': 1.2,
         })
       );

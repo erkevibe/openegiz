@@ -21,6 +21,9 @@
  *   8. Twins view: human titles, no stack prose, View on Atlas opens the passport.
  *   9. EN <-> KZ switch with zero raw translation keys.
  *  10. 1024x768: >= 55% map with the passport open; filter sheet collapses.
+ *  Also: basemap switcher (relief/topo/satellite) with aria-pressed + html[data-basemap],
+ *  3D terrain toggle, cursor telemetry + scale ruler, and the expanded cutaway dialog
+ *  (camera presets, scenario sync with the passport, engineering callout pins).
  *  Screenshots go to SCREENSHOT_DIR for visual QA.
  */
 
@@ -55,6 +58,8 @@ const MAP_OVERLAYS = [
   '#btn-layers',
   '#cad-plane',
   '#passport-drawer',
+  '#map-telemetry',
+  '#map-hover-tooltip',
 ];
 
 async function unobstructedMapPct(page) {
@@ -116,8 +121,10 @@ async function openPortal(context, pageErrors, consoleErrors, tileResponses = nu
     });
   }
   await page.goto(HYDRO_PORTAL_URL, { waitUntil: 'domcontentloaded', timeout: 30000 });
+  const startedAt = Date.now();
   await page.waitForSelector('body[data-ready="true"]', { state: 'attached', timeout: 30000 });
   await page.waitForSelector('body[data-map-ready="true"]', { state: 'attached', timeout: 45000 });
+  console.log(`  ..   portal + map ready after ${Date.now() - startedAt} ms`);
   await page.waitForFunction(
     () => {
       const el = document.getElementById('atlas-summary');
@@ -195,6 +202,56 @@ async function run() {
 
     await checkNoRawTranslationKeys(page, 'Atlas EN');
     await saveScreenshot(page, SCREENSHOT_DIR, 'hydro-01-atlas-en.png', { fullPage: false });
+
+    // 1b. Terrain toggle, cursor telemetry + scale ruler, basemap switcher
+    assert(
+      (await page.locator('#toggle-terrain').count()) === 1 && (await page.locator('#toggle-terrain').isChecked()),
+      '3D terrain layer toggle exists and starts ON'
+    );
+    assert(await page.locator('#map-telemetry').isVisible(), 'Cursor telemetry strip is visible');
+    await page.waitForFunction(
+      () => /^\d[\d\u00a0\u202f ,.]*\s(km|m)$/.test((document.getElementById('map-scale-label')?.textContent || '').trim()),
+      { timeout: 10000 }
+    );
+    const scaleLabel = (await page.locator('#map-scale-label').textContent()).trim();
+    const scaleRuleW = (await page.locator('#map-scale-rule').boundingBox())?.width || 0;
+    assert(
+      /^\d[\d\u00a0\u202f ,.]*\s(km|m)$/.test(scaleLabel) && scaleRuleW >= 8 && scaleRuleW <= 100,
+      `Scale ruler reads "${scaleLabel}" over ${Math.round(scaleRuleW)} px`
+    );
+    await page.mouse.move(700, 500);
+    await page.waitForFunction(() => /\d+\.\d{4}°/.test(document.getElementById('tele-lat')?.textContent || ''), {
+      timeout: 5000,
+    });
+    const teleLat = (await page.locator('#tele-lat').textContent()).trim();
+    const teleLon = (await page.locator('#tele-lon').textContent()).trim();
+    assert(/^\d+\.\d{4}° N$/.test(teleLat) && /^\d+\.\d{4}° E$/.test(teleLon), `Cursor telemetry reads ${teleLat} / ${teleLon}`);
+    await page.mouse.move(720, 20);
+    await page.waitForTimeout(200);
+    assert(await isHidden(page, '#map-hover-tooltip'), 'Map hover tooltip hidden when the cursor leaves the map');
+
+    const basemapState = () =>
+      page.evaluate(() => ({
+        root: document.documentElement.dataset.basemap,
+        pressed: [...document.querySelectorAll('[data-basemap-option]')]
+          .filter((b) => b.getAttribute('aria-pressed') === 'true')
+          .map((b) => b.dataset.basemapOption),
+      }));
+    const bmStart = await basemapState();
+    assert(bmStart.root === 'relief' && bmStart.pressed.join() === 'relief', 'Relief basemap is the pressed default');
+    await page.locator('#btn-basemap-satellite').click();
+    await page.waitForSelector('html[data-basemap="satellite"]', { state: 'attached', timeout: 5000 });
+    const bmSat = await basemapState();
+    assert(
+      bmSat.pressed.join() === 'satellite' && (await page.locator('#btn-basemap-satellite').getAttribute('aria-pressed')) === 'true',
+      'Satellite basemap: html[data-basemap="satellite"] and only its button aria-pressed'
+    );
+    await page.waitForTimeout(1500);
+    await saveScreenshot(page, SCREENSHOT_DIR, 'hydro-01b-atlas-satellite.png', { fullPage: false });
+    await page.locator('#btn-basemap-relief').click();
+    await page.waitForSelector('html[data-basemap="relief"]', { state: 'attached', timeout: 5000 });
+    const bmBack = await basemapState();
+    assert(bmBack.pressed.join() === 'relief', 'Back to the Relief basemap');
 
     // 2. Layers & Legend popover: each legend row is its layer toggle
     await page.locator('#btn-layers').click();
@@ -340,6 +397,72 @@ async function run() {
     const lcoeAfterSlider = (await page.locator('#wkpi-lcoe').textContent()).trim();
     assert(lcoeAfterSlider !== lcoeBeforeSlider, `What-If CAPEX slider updates LCOE live (${lcoeBeforeSlider} -> ${lcoeAfterSlider})`);
     await saveScreenshot(page, SCREENSHOT_DIR, 'hydro-05-passport-cutaway-whatif.png', { fullPage: false });
+
+    // 6a'. Expanded cutaway dialog: camera presets, shared scenario, engineering callouts
+    await page.locator('#btn-expand-cutaway').click();
+    await page.waitForFunction(() => document.getElementById('cutaway-modal')?.open === true, { timeout: 5000 });
+    await page.waitForSelector('#cutaway-modal-canvas canvas', { timeout: 15000 });
+    const theaterBox = await page.locator('#cutaway-modal-canvas canvas').first().boundingBox();
+    assert(
+      theaterBox && theaterBox.width > 600 && theaterBox.height > 300,
+      `Expanded cutaway opens as a modal dialog (${Math.round(theaterBox?.width || 0)}x${Math.round(theaterBox?.height || 0)} canvas)`
+    );
+    await page.locator('#cutaway-modal [data-cam-preset="turbine"]').click();
+    assert(
+      (await page.locator('#cutaway-modal [data-cam-preset="turbine"]').getAttribute('aria-pressed')) === 'true',
+      'Dialog camera preset "Turbine bay" is pressed'
+    );
+    await page.locator('.theater-scen-btn[data-theater-scenario="drought_30"]').click();
+    await page.waitForTimeout(300);
+    const scenSync = await page.evaluate(() => ({
+      theater: document.querySelector('.theater-scen-btn.active')?.dataset.theaterScenario,
+      passport: document.querySelector('.scen-btn.active')?.dataset.scenario,
+      ecoTheater: document.getElementById('cutaway-modal-eco')?.textContent.trim(),
+      ecoPassport: document.getElementById('eng-eco-badge')?.textContent.trim(),
+    }));
+    assert(
+      scenSync.theater === 'drought_30' && scenSync.passport === 'drought_30' && scenSync.ecoTheater === scenSync.ecoPassport,
+      `Dialog Drought -30% also activates the passport scenario (${scenSync.passport}, eco "${scenSync.ecoTheater}")`
+    );
+    const theaterMode = await page.evaluate(() => (document.querySelector('#cutaway-modal-canvas canvas') ? 'mounted' : 'none'));
+    const pinStart = Date.now();
+    await page.waitForFunction(() => document.querySelectorAll('#cutaway-modal-callouts .callout-pin').length >= 3, {
+      timeout: 10000,
+    });
+    const pinStats = await page.evaluate(() => {
+      const pins = [...document.querySelectorAll('#cutaway-modal-callouts .callout-pin')];
+      return {
+        total: pins.length,
+        visible: pins.filter((p) => !p.classList.contains('is-hidden')).length,
+        values: pins.map((p) => p.querySelector('.callout-val')?.textContent || ''),
+      };
+    });
+    assert(
+      pinStats.total >= 3 && pinStats.values.every((v) => /\d/.test(v) || v === '—'),
+      `Engineering callout pins placed (${pinStats.total} pins, ${pinStats.visible} in view, ${Date.now() - pinStart} ms, ${theaterMode}: ${pinStats.values.join(' | ')})`
+    );
+    const readoutRows = await page.locator('#cutaway-modal-readouts dt').count();
+    assert(readoutRows === 8, `Dialog readouts list ${readoutRows} engineering values`);
+    await checkNoRawTranslationKeys(page, 'Cutaway dialog');
+    await page.waitForTimeout(800);
+    await saveScreenshot(page, SCREENSHOT_DIR, 'hydro-05b-cutaway-theater.png', { fullPage: false });
+    await page.keyboard.press('Escape');
+    await page.waitForFunction(() => document.getElementById('cutaway-modal')?.open === false, { timeout: 5000 });
+    const afterClose = await page.evaluate(() => ({
+      focus: document.activeElement?.id || '',
+      canvases: document.querySelectorAll('#cutaway-modal-canvas canvas').length,
+      passportOpen: !document.getElementById('passport-drawer').classList.contains('hidden'),
+    }));
+    assert(
+      afterClose.focus === 'btn-expand-cutaway' && afterClose.canvases === 0 && afterClose.passportOpen,
+      `Escape closes the dialog, frees its canvas, keeps the passport and returns focus to Expand (${JSON.stringify(afterClose)})`
+    );
+    await page.locator('.scen-btn[data-scenario="normal"]').click();
+    await page.waitForTimeout(200);
+    assert(
+      (await page.locator('.theater-scen-btn[data-theater-scenario="normal"]').getAttribute('aria-pressed')) === 'true',
+      'Passport Normal scenario restored and mirrored into the dialog buttons'
+    );
 
     // 6b. Digital Twin tab renders status content
     await page.locator('.passport-tabs .tab-btn[data-tab="twin"]').click();

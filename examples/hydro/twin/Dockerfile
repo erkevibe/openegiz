@@ -3,7 +3,7 @@ FROM python:3.12.10-slim
 WORKDIR /app
 
 COPY sdk/python /tmp/openegiz-sdk
-RUN pip install --no-cache-dir /tmp/openegiz-sdk psycopg[binary]==3.2.6 \
+RUN pip install --no-cache-dir "/tmp/openegiz-sdk[mqtt]" psycopg[binary]==3.2.6 \
     && rm -rf /tmp/openegiz-sdk
 
 COPY examples/hydro/pipeline /app/examples/hydro/pipeline

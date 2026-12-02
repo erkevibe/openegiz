@@ -115,6 +115,33 @@ class TestSeasonalHydrologyAndScenarios(unittest.TestCase):
         self.assertEqual(swot_sample["swot_wse_m"]["unit"], "m")
         self.assertNotIn("swot_wse_m", blind_sample)
 
+    def test_live_power_never_exceeds_rated_capacity(self) -> None:
+        # Candidate catalogue capacity uses turbine flow = design flow - eco-flow; the twin must not
+        # report more than that rated power even when a wet season fills the full design flow.
+        spec = self._glacial_mountain_spec()
+        rated = 1000.0 * 9.81 * 0.85 / 1_000_000.0 * (spec.q_design_m3s - spec.eco_flow_m3s) * spec.net_head_m
+        self.assertAlmostEqual(spec.rated_power_cap_mw(), rated, places=6)
+        peak = max(
+            compute_seasonal_telemetry(spec, float(day), scenario_mode="wet_25")["power_mw"]["value"]
+            for day in range(1, 366, 5)
+        )
+        self.assertGreater(peak, 0.0)
+        self.assertLessEqual(peak, rated + 1e-3)
+
+        explicit = HydroAssetSpec(**{**spec.__dict__, "rated_power_mw": 5.0})
+        peak_explicit = max(
+            compute_seasonal_telemetry(explicit, float(day), scenario_mode="wet_25")["power_mw"]["value"]
+            for day in range(1, 366, 5)
+        )
+        self.assertLessEqual(peak_explicit, 5.0 + 1e-3)
+
+        plant = self._snowmelt_steppe_spec()
+        self.assertAlmostEqual(
+            plant.rated_power_cap_mw(),
+            1000.0 * 9.81 * 0.85 / 1_000_000.0 * plant.q_design_m3s * plant.net_head_m,
+            places=6,
+        )
+
     def test_hydrological_scenarios_shift_discharge_power_and_ecoflow_compliance(self) -> None:
         spec = self._glacial_mountain_spec()
         # Pick winter low-flow day where drought_30 drops river below eco_flow_m3s (4.5 m3/s)
@@ -141,13 +168,19 @@ class TestSeasonalHydrologyAndScenarios(unittest.TestCase):
         self.assertFalse(drought_low["eco_flow_ok"]["value"])
         self.assertEqual(drought_low["power_mw"]["value"], 0.0)
 
-        # On a mid-season day, wet_25 > normal > drought_30 in power output
-        spring_day = 155
+        # On a shoulder-season day below turbine capacity, wet_25 > normal > drought_30 in power output
+        spring_day = 130
         n_mid = compute_seasonal_telemetry(spec, spring_day, scenario_mode="normal")
         d_mid = compute_seasonal_telemetry(spec, spring_day, scenario_mode="drought_30")
         w_mid = compute_seasonal_telemetry(spec, spring_day, scenario_mode="wet_25")
         self.assertGreater(w_mid["power_mw"]["value"], n_mid["power_mw"]["value"])
         self.assertGreater(n_mid["power_mw"]["value"], d_mid["power_mw"]["value"])
+
+        # At the glacial melt peak the wet year saturates the turbines: output holds at nameplate
+        # while the extra discharge spills instead of inflating power.
+        peak_wet = compute_seasonal_telemetry(spec, 185, scenario_mode="wet_25")
+        self.assertAlmostEqual(peak_wet["power_mw"]["value"], round(spec.rated_power_cap_mw(), 3), places=3)
+        self.assertGreater(peak_wet["discharge_m3s"]["value"], spec.q_design_m3s)
 
         # SDK TelemetryPublisher accepts plain-JSON output cleanly
         pub = TelemetryPublisher(MqttConfig(host="localhost", port=1883))

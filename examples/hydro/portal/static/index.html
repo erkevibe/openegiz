@@ -1,11 +1,13 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-basemap="relief">
 <head>
+  <!-- impeccable-disable cream-palette -- the paper surface colour is a fixed portal design token -->
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta name="theme-color" content="#fafbfd" />
+  <meta name="theme-color" content="#f6f4ee" />
   <title>OpenEgiz Hydro — Kazakhstan Hydropower Atlas</title>
-  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 22 22'%3E%3Crect x='1' y='1' width='20' height='20' fill='%23f4f6f7' stroke='%23184E77' stroke-width='1.5'/%3E%3Cpath d='M4 6H10V11H15V16H18' fill='none' stroke='%23C84B31' stroke-width='2'/%3E%3Cpath d='M4 17C7 14 11 13 18 17' fill='none' stroke='%23184E77' stroke-width='1.6'/%3E%3C/svg%3E" />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 22 22'%3E%3Crect x='1' y='1' width='20' height='20' rx='1.5' fill='%23f6f4ee' stroke='%2318222b' stroke-width='1.5'/%3E%3Cpath d='M3.5 15.5C7 12.6 11.4 12.2 18.5 15.8' fill='none' stroke='%230f5c8a' stroke-width='1.6'/%3E%3Cpath d='M4 5.5H9.5V9.5H14V13H18' fill='none' stroke='%23c84b31' stroke-width='2'/%3E%3C/svg%3E" />
+  <link rel="preload" href="/fonts/plex-sans-latin.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="stylesheet" href="/vendor/maplibre-gl.css" />
   <link rel="stylesheet" href="/styles.css" />
 </head>
@@ -15,9 +17,9 @@
     <header class="top-bar">
       <div class="brand-block">
         <svg class="brand-mark" width="22" height="22" viewBox="0 0 22 22" fill="none" aria-hidden="true">
-          <rect x="1" y="1" width="20" height="20" stroke="#184E77" stroke-width="1.5" />
-          <path d="M4 6H10V11H15V16H18" stroke="#C84B31" stroke-width="1.8" />
-          <path d="M4 17C7 14 11 13 18 17" stroke="#184E77" stroke-width="1.4" />
+          <rect x="1" y="1" width="20" height="20" rx="1.5" stroke="#18222b" stroke-width="1.25" />
+          <path d="M3.5 15.5C7 12.6 11.4 12.2 18.5 15.8" stroke="#0f5c8a" stroke-width="1.5" />
+          <path d="M4 5.5H9.5V9.5H14V13H18" stroke="#c84b31" stroke-width="1.75" />
         </svg>
         <span class="brand-title" translate="no" data-i18n="app.brand">OpenEgiz Hydro</span>
       </div>
@@ -130,6 +132,11 @@
           <button type="button" class="seg-btn" id="btn-cam-2d" aria-pressed="false" data-i18n="camera.mode_2d">2D</button>
           <button type="button" class="seg-btn active" id="btn-cam-3d" aria-pressed="true" data-i18n="camera.mode_3d">3D</button>
         </div>
+        <div class="seg float-surface basemap-switch" role="group" aria-label="Basemap" data-i18n-aria="camera.basemap_group">
+          <button type="button" class="seg-btn active" id="btn-basemap-relief" data-basemap-option="relief" aria-pressed="true" data-i18n="camera.basemap_relief">Relief</button>
+          <button type="button" class="seg-btn" id="btn-basemap-topo" data-basemap-option="topo" aria-pressed="false" data-i18n="camera.basemap_topo">Topo</button>
+          <button type="button" class="seg-btn" id="btn-basemap-satellite" data-basemap-option="satellite" aria-pressed="false" data-i18n="camera.basemap_satellite">Satellite</button>
+        </div>
         <div class="seg float-surface camera-presets" role="group" aria-label="Regions" data-i18n-aria="camera.regions">
           <button type="button" class="seg-btn" id="btn-cam-kz" data-i18n="camera.kazakhstan">KZ</button>
           <button type="button" class="seg-btn" id="btn-cam-tianshan" data-i18n="camera.tianshan">Tian Shan</button>
@@ -159,12 +166,25 @@
             <svg class="chev" width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><path d="M2 6.5 5 3.5 8 6.5" fill="none" stroke="currentColor" stroke-width="1.5" /></svg>
           </button>
         </div>
+        <div class="map-telemetry float-surface" id="map-telemetry" aria-label="Cursor position" data-i18n-aria="atlas.tele_label">
+          <div class="tele-readout" id="map-coords-readout">
+            <span class="tele-cell"><span class="tele-key" data-i18n="atlas.tele_lat">Lat</span><span class="tele-val" id="tele-lat">—</span></span>
+            <span class="tele-cell"><span class="tele-key" data-i18n="atlas.tele_lon">Lon</span><span class="tele-val" id="tele-lon">—</span></span>
+            <span class="tele-cell"><span class="tele-key" data-i18n="atlas.tele_elev">Elev</span><span class="tele-val" id="tele-elev">—</span></span>
+          </div>
+          <div class="map-scale-bar" id="map-scale-bar"><span class="scale-rule" id="map-scale-rule"></span><span class="scale-label" id="map-scale-label">—</span></div>
+        </div>
       </div>
 
       <!-- Layer 0 · bottom-right Layers & Legend -->
       <div class="map-layers">
         <div class="layers-popover float-surface hidden" id="layers-popover" aria-labelledby="layers-popover-title">
           <div class="popover-title" id="layers-popover-title" data-i18n="legend.title">Map Layers</div>
+          <label class="layer-row">
+            <input id="toggle-terrain" type="checkbox" checked />
+            <span class="swatch swatch-terrain" aria-hidden="true"></span>
+            <span data-i18n="legend.terrain">3D terrain relief</span>
+          </label>
           <label class="layer-row">
             <input id="toggle-rivers" type="checkbox" checked />
             <span class="swatch swatch-river" aria-hidden="true"></span>
@@ -178,7 +198,7 @@
           <label class="layer-row">
             <input id="toggle-curtains" type="checkbox" checked />
             <span class="swatch swatch-curtain" aria-hidden="true"></span>
-            <span data-i18n="legend.curtains">3D head curtains (height ∝ head)</span>
+            <span data-i18n="legend.curtains">3D head columns (height ∝ head)</span>
           </label>
           <label class="layer-row">
             <input id="toggle-existing" type="checkbox" checked />
@@ -209,6 +229,8 @@
         </button>
       </div>
 
+      <div class="map-hover-tooltip hidden" id="map-hover-tooltip" role="tooltip"></div>
+
       <!-- Layer 2 · on-demand longitudinal river profile drawer -->
       <section class="cad-drawer hidden" id="cad-plane" aria-labelledby="cad-title">
         <div class="cad-header">
@@ -216,7 +238,7 @@
             <h2 class="cad-title" id="cad-title" data-i18n="cad.title">River Profile</h2>
             <span class="cad-meta" id="cad-backbone-meta"></span>
           </div>
-          <div class="cad-readout" id="cad-readout" aria-live="polite" data-i18n="cad.hover_hint">Hover to locate on the map · Click a cascade step to open it</div>
+          <div class="cad-readout is-hint" id="cad-readout" aria-live="polite" data-i18n="cad.hover_hint" data-i18n-title="cad.hover_hint">Hover to locate on the map · Click a cascade step to open it</div>
           <button type="button" class="icon-btn" id="btn-close-cad" aria-label="Close river profile" data-i18n-aria="cad.close">
             <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 2l8 8M10 2l-8 8" stroke="currentColor" stroke-width="1.6" /></svg>
           </button>
@@ -230,13 +252,15 @@
       <aside class="passport-drawer hidden" id="passport-drawer" aria-labelledby="passport-title">
         <div class="passport-header">
           <div class="passport-head-row">
-            <span class="passport-badge" id="passport-badge"></span>
+            <h2 class="passport-title" id="passport-title">—</h2>
             <button type="button" class="icon-btn" id="btn-close-passport" aria-label="Close" data-i18n-aria="passport.close">
               <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 2l8 8M10 2l-8 8" stroke="currentColor" stroke-width="1.6" /></svg>
             </button>
           </div>
-          <h2 class="passport-title" id="passport-title">—</h2>
-          <p class="passport-subtitle" id="passport-subtitle"></p>
+          <div class="passport-meta-row">
+            <span class="passport-badge" id="passport-badge"></span>
+            <p class="passport-subtitle" id="passport-subtitle"></p>
+          </div>
           <button type="button" class="id-chip" id="passport-id" translate="no" title="Copy ID" data-i18n-title="passport.copy_id"></button>
         </div>
 
@@ -276,6 +300,40 @@
     <section class="ext-workspace hidden" id="view-validation" data-extension-slot="view-validation"></section>
     <section class="ext-workspace hidden" id="view-twins" data-extension-slot="view-twins"></section>
   </div>
+
+  <!-- Expanded 3D cutaway (native modal dialog, opened with showModal()) -->
+  <dialog class="cutaway-modal" id="cutaway-modal" aria-labelledby="cutaway-modal-title">
+    <div class="theater-head">
+      <div class="theater-title-group">
+        <h2 class="theater-title" id="cutaway-modal-title" data-i18n="cutaway.theater_title">3D gorge &amp; powerhouse cutaway</h2>
+        <span class="theater-sub" id="cutaway-modal-sub"></span>
+      </div>
+      <div class="seg theater-scenarios" role="group" aria-label="Hydrological Scenario" data-i18n-aria="whatif.scenario_label">
+        <button type="button" class="seg-btn theater-scen-btn active" data-theater-scenario="normal" data-i18n="whatif.scenario_normal">Normal (1.0×)</button>
+        <button type="button" class="seg-btn theater-scen-btn" data-theater-scenario="drought_30" data-i18n="whatif.scenario_drought">Drought −30%</button>
+        <button type="button" class="seg-btn theater-scen-btn" data-theater-scenario="wet_25" data-i18n="whatif.scenario_wet">Wet +25%</button>
+      </div>
+      <span class="eng-eco-badge" id="cutaway-modal-eco"></span>
+      <button type="button" class="icon-btn" id="cutaway-modal-close" aria-label="Close 3D view" data-i18n-aria="cutaway.close_theater">
+        <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 2l8 8M10 2l-8 8" stroke="currentColor" stroke-width="1.6" /></svg>
+      </button>
+    </div>
+    <div class="theater-stage">
+      <div class="theater-canvas" id="cutaway-modal-canvas"></div>
+      <div class="cutaway-callouts" id="cutaway-modal-callouts" aria-hidden="true"></div>
+      <div class="theater-toolbar">
+        <div class="seg cutaway-cam-presets" role="group" aria-label="Camera" data-i18n-aria="cutaway.camera_group">
+          <button type="button" class="seg-btn" data-cam-preset="overview" data-i18n="cutaway.cam_overview">Overview</button>
+          <button type="button" class="seg-btn" data-cam-preset="intake" data-i18n="cutaway.cam_intake">Intake</button>
+          <button type="button" class="seg-btn" data-cam-preset="turbine" data-i18n="cutaway.cam_turbine">Turbine bay</button>
+          <button type="button" class="seg-btn" data-cam-preset="section" data-i18n="cutaway.cam_section">Section</button>
+          <button type="button" class="seg-btn" data-cam-preset="reset" data-i18n="cutaway.cam_reset">Reset</button>
+        </div>
+        <label class="theater-toggle"><input type="checkbox" id="toggle-cutaway-callouts" checked /><span data-i18n="cutaway.callouts_toggle">Engineering callouts</span></label>
+      </div>
+      <dl class="theater-readouts" id="cutaway-modal-readouts"></dl>
+    </div>
+  </dialog>
 
   <script src="/vendor/maplibre-gl.js"></script>
   <script src="/vendor/three.min.js"></script>

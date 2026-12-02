@@ -174,7 +174,35 @@ function svgEl(tag, attrs = {}) {
   return el;
 }
 
-export function renderHydrographSvg(container, result) {
+/** Smallest m x 10^n >= value whose quarters are round numbers (the grid has four lines). */
+function niceCeil(value) {
+  if (!(value > 0)) return 1;
+  const exp = 10 ** Math.floor(Math.log10(value));
+  for (const m of [1, 1.2, 1.6, 2, 2.4, 4, 6, 8, 10]) {
+    if (m * exp >= value - 1e-12) return m * exp;
+  }
+  return 10 * exp;
+}
+
+/**
+ * Y-axis ceiling that does not depend on the active scenario: the normal-year monthly river flow
+ * peak x 1.3 (so a wet year still fits), plus room for the eco-flow floor and design flow.
+ * Keeping the scale fixed makes drought bars visibly shorter and wet bars visibly taller.
+ */
+export function hydrographAxisMax(result) {
+  const multiplier = Number(result.multiplier) > 0 ? Number(result.multiplier) : 1;
+  const normalPeak = Math.max(0, ...result.months.map((m) => m.q_river_m3s / multiplier));
+  return niceCeil(Math.max(0.05, normalPeak * 1.3, result.eco_flow_m3s * 1.4, result.q_design_m3s * 1.05));
+}
+
+function fmtAxis(q) {
+  if (q >= 100) return q.toFixed(0);
+  if (q >= 10) return q.toFixed(1).replace(/\.0$/, '');
+  if (q >= 1) return q.toFixed(2).replace(/0$/, '').replace(/\.0$/, '');
+  return q.toFixed(3).replace(/0+$/, '').replace(/\.$/, '');
+}
+
+export function renderHydrographSvg(container, result, { axisMax = null } = {}) {
   container.innerHTML = '';
   const W = 336;
   const H = 166;
@@ -182,13 +210,8 @@ export function renderHydrographSvg(container, result) {
   const plotW = W - pad.left - pad.right;
   const plotH = H - pad.top - pad.bottom;
 
-  const maxQ = Math.max(
-    1,
-    result.eco_flow_m3s * 1.4,
-    result.q_design_m3s * 1.05,
-    ...result.months.map((m) => m.q_river_m3s)
-  );
-  const yOf = (q) => pad.top + plotH - (Math.max(0, q) / maxQ) * plotH;
+  const maxQ = Number(axisMax) > 0 ? Number(axisMax) : hydrographAxisMax(result);
+  const yOf = (q) => pad.top + plotH - (Math.min(maxQ, Math.max(0, q)) / maxQ) * plotH;
 
   const svg = svgEl('svg', {
     viewBox: `0 0 ${W} ${H}`,
@@ -204,8 +227,8 @@ export function renderHydrographSvg(container, result) {
       y: pad.top,
       width: plotW,
       height: plotH,
-      fill: '#fafbfd',
-      stroke: '#c7d0d7',
+      fill: '#fbfaf6',
+      stroke: '#d8d2c5',
       'stroke-width': 1,
     })
   );
@@ -218,11 +241,11 @@ export function renderHydrographSvg(container, result) {
       y: ecoY,
       width: plotW,
       height: Math.max(0, pad.top + plotH - ecoY),
-      fill: result.economics.eco_stress_months > 0 ? 'rgba(200, 75, 49, 0.12)' : 'rgba(31, 122, 110, 0.12)',
+      fill: result.economics.eco_stress_months > 0 ? 'rgba(200, 75, 49, 0.12)' : 'rgba(31, 122, 110, 0.1)',
     })
   );
 
-  // Horizontal grid lines (0, 50%, 100%)
+  // Horizontal grid lines at quarters of the fixed axis
   for (const frac of [0.25, 0.5, 0.75, 1.0]) {
     const qVal = maxQ * frac;
     const y = yOf(qVal);
@@ -232,23 +255,23 @@ export function renderHydrographSvg(container, result) {
         y1: y,
         x2: pad.left + plotW,
         y2: y,
-        stroke: '#e3e8ec',
+        stroke: '#e6e1d6',
         'stroke-width': 0.75,
       })
     );
     const lbl = svgEl('text', {
       x: pad.left - 4,
       y: y + 3,
-      fill: '#3d4a55',
+      fill: '#3a4650',
       'font-size': 10.5,
       'font-family': 'IBM Plex Mono, monospace',
       'text-anchor': 'end',
     });
-    lbl.textContent = qVal >= 100 ? qVal.toFixed(0) : qVal.toFixed(1);
+    lbl.textContent = fmtAxis(qVal);
     svg.appendChild(lbl);
   }
 
-  // Monthly stacked bars: Bypass (teal/red), Diverted (Prussian blue), Spillway (sky blue)
+  // Monthly stacked bars: Bypass (teal/red), Diverted (hydro blue), Spillway (translucent hydro blue)
   const monthNames = getLang() === 'kz' ? MONTHS_KZ : MONTHS_EN;
   const colW = plotW / 12;
   const barW = Math.max(8, colW - 6);
@@ -278,7 +301,7 @@ export function renderHydrographSvg(container, result) {
         y: yDivTop,
         width: barW,
         height: Math.max(0, yBypassTop - yDivTop),
-        fill: '#184e77',
+        fill: '#0f5c8a',
         'fill-opacity': 0.88,
       })
     );
@@ -292,8 +315,21 @@ export function renderHydrographSvg(container, result) {
           y: ySpillTop,
           width: barW,
           height: Math.max(0, yDivTop - ySpillTop),
-          fill: '#4ea3d1',
-          'fill-opacity': 0.85,
+          fill: '#0f5c8a',
+          'fill-opacity': 0.35,
+        })
+      );
+    }
+
+    // Flow above the fixed scale: the bar is clipped at the frame; a notch marks the overflow.
+    if (m.q_river_m3s > maxQ + 1e-9) {
+      svg.appendChild(
+        svgEl('path', {
+          d: `M${bx} ${pad.top + 5} L${bx + barW * 0.5} ${pad.top - 1} L${bx + barW} ${pad.top + 5}`,
+          fill: 'none',
+          stroke: '#0b4a70',
+          'stroke-width': 1.4,
+          class: 'hydrograph-overflow',
         })
       );
     }
@@ -302,7 +338,7 @@ export function renderHydrographSvg(container, result) {
     const mLbl = svgEl('text', {
       x: bx + barW * 0.5,
       y: pad.top + plotH + 12,
-      fill: '#3d4a55',
+      fill: '#3a4650',
       'font-size': 10,
       'font-family': 'IBM Plex Mono, monospace',
       'text-anchor': 'middle',
@@ -328,13 +364,18 @@ export function renderHydrographSvg(container, result) {
   const ecoTag = svgEl('text', {
     x: pad.left + plotW - 3,
     y: Math.max(pad.top + 9, ecoY - 3),
-    fill: result.economics.eco_stress_months > 0 ? '#c84b31' : '#1f7a6e',
+    fill: result.economics.eco_stress_months > 0 ? '#a63a22' : '#17665c',
     'font-size': 10.5,
     'font-weight': 700,
     'font-family': 'IBM Plex Mono, monospace',
     'text-anchor': 'end',
+    // Paper halo keeps the label legible where it crosses the bars.
+    stroke: '#fbfaf6',
+    'stroke-width': 3,
+    'stroke-linejoin': 'round',
+    'paint-order': 'stroke',
   });
-  ecoTag.textContent = `Qeco ${result.eco_flow_m3s.toFixed(1)} m³/s`;
+  ecoTag.textContent = `Qeco ${result.eco_flow_m3s.toFixed(result.eco_flow_m3s < 1 ? 2 : 1)} ${t('unit.m3s')}`;
   svg.appendChild(ecoTag);
 
   container.appendChild(svg);

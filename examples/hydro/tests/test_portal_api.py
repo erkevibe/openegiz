@@ -246,7 +246,7 @@ class TestHydroPortalHttpContract(unittest.TestCase):
     def test_static_frontend_and_i18n_assets_served(self) -> None:
         for asset, expected_snippet in (
             ("/", b"OpenEgiz Hydro"),
-            ("/styles.css", b"--water-prussian"),
+            ("/styles.css", b"--hydro: #0f5c8a"),
             ("/js/app.js", b"window.HydroPortal"),
             ("/i18n/en.json", b"Optimization Profile"),
             ("/i18n/kz.json", "Оңтайландыру бейіні".encode("utf-8")),

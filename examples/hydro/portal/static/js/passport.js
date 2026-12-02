@@ -8,7 +8,20 @@
  */
 
 import { promoteSite } from './api.js';
-import { t } from './i18n.js';
+import { getLang, t } from './i18n.js';
+
+/**
+ * Locale-aware number text shared by the passport, Validation, Twins and River Profile views.
+ * EN groups thousands with commas; KZ groups with a narrow no-break space (U+202F). The decimal
+ * point stays "." in both languages so figures match the rest of the portal.
+ */
+export function formatNumber(val, digits = 0) {
+  const text = Number(val).toLocaleString('en-US', {
+    minimumFractionDigits: digits,
+    maximumFractionDigits: digits,
+  });
+  return getLang() === 'kz' ? text.replace(/,/g, '\u202f') : text;
+}
 
 function esc(text) {
   return String(text ?? '')
@@ -24,10 +37,7 @@ function isNum(val) {
 
 function num(val, digits = 1) {
   if (!isNum(val)) return t('status.missing');
-  return Number(val).toLocaleString('en-US', {
-    minimumFractionDigits: digits,
-    maximumFractionDigits: digits,
-  });
+  return formatNumber(val, digits);
 }
 
 function fmt(val, digits = 1, unitKey = null) {
@@ -179,7 +189,8 @@ export class HydroPassport {
       if (panel && !panel.classList.contains('tab-panel')) fn(panel, passport);
     }
     this.activateTab(this.activeTab);
-    this.drawer.querySelector('.passport-body').scrollTop = 0;
+    // The whole drawer scrolls (tabs and footer are sticky); start each site at the top.
+    this.drawer.scrollTop = 0;
     this.onOpen?.(passport, wasOpen);
   }
 
@@ -219,8 +230,9 @@ export class HydroPassport {
   }
 
   _renderCandidate(p) {
+    // The heading already names the site a candidate; the kind badge is shown for plants only.
     this.badge.className = 'passport-badge';
-    this.badge.textContent = t('passport.candidate_badge');
+    this.badge.textContent = '';
     this.title.textContent = t('passport.site_title', {
       basin: basinShort(p.basin_code),
       mw: num(p.power_mw, 1),
@@ -232,13 +244,14 @@ export class HydroPassport {
     this.btnBackbone.classList.remove('hidden');
 
     this.kpis.innerHTML =
-      kpiTile('field.power_mw', p.power_mw, 1, 'unit.mw', 'copper') +
+      kpiTile('field.power_mw', p.power_mw, 1, 'unit.mw') +
       kpiTile('field.annual_energy', p.annual_energy_gwh, Number(p.annual_energy_gwh) < 100 ? 1 : 0, 'unit.gwh_yr') +
       kpiTile('field.lcoe', p.lcoe_usd_mwh, 1, 'unit.usd_mwh') +
       kpiTile('field.net_head', p.net_head_m, 1, 'unit.m');
 
     const turbineText = t(`turbine.${String(p.turbine_class || '').toLowerCase()}`);
-    const riskTone = p.risk_class === 'high' ? 'copper' : p.risk_class === 'medium' ? 'ochre' : 'teal';
+    // Copper is reserved for selection and eco-stress; risk uses the warning (ochre) scale.
+    const riskTone = p.risk_class === 'high' ? 'ochre-solid' : p.risk_class === 'medium' ? 'ochre' : 'teal';
     this.badges.innerHTML = [
       p.turbine_class ? badge(t('passport.turbine_badge', { turbine: turbineText }), 'neutral') : '',
       this._swotBadge(p),
@@ -305,7 +318,7 @@ export class HydroPassport {
     this.btnBackbone.classList.add('hidden');
 
     this.kpis.innerHTML =
-      kpiTile('field.design_capacity', p.design_capacity_mw, 1, 'unit.mw', 'copper') +
+      kpiTile('field.design_capacity', p.design_capacity_mw, 1, 'unit.mw') +
       kpiTile('field.annual_energy', p.annual_generation_gwh, Number(p.annual_generation_gwh) < 100 ? 1 : 0, 'unit.gwh_yr') +
       kpiTile('field.hydraulic_head', p.hydraulic_head_m, 0, 'unit.m') +
       `<div class="kpi-tile"><span class="kpi-tile-label">${t('field.commissioned')}</span><span class="kpi-tile-value">${p.year_of_commissioning ? esc(p.year_of_commissioning) : t('status.missing')}</span></div>`;
@@ -390,15 +403,30 @@ export class HydroPassport {
     }
   }
 
-  /** Fly to the selection; `close` frames the gorge itself, otherwise the surrounding valley. */
+  /**
+   * Fly to the selection; `close` frames the gorge itself, otherwise the surrounding valley.
+   * Candidate sites pass the intake -> powerhouse line so the map can orient the camera
+   * across the diversion (the fixed bearing is only a fallback).
+   */
   focusOnMap({ close = true } = {}) {
     const p = this.current;
     if (!p) return;
     const zoom = close ? 11.2 : 9.6;
     if (p.kind === 'candidate_site') {
-      const lon = (p.intake_lon + p.powerhouse_lon) * 0.5;
-      const lat = (p.intake_lat + p.powerhouse_lat) * 0.5;
-      this.onFlyTo?.({ lon, lat, zoom, pitch: close ? 58 : 50, bearing: -24 });
+      const coords = [p.intake_lon, p.intake_lat, p.powerhouse_lon, p.powerhouse_lat].map(Number);
+      if (!coords.every(Number.isFinite)) return;
+      const [intakeLon, intakeLat, houseLon, houseLat] = coords;
+      this.onFlyTo?.({
+        lon: (intakeLon + houseLon) * 0.5,
+        lat: (intakeLat + houseLat) * 0.5,
+        zoom,
+        pitch: close ? 58 : 50,
+        bearing: -24,
+        alongLine: [
+          [intakeLon, intakeLat],
+          [houseLon, houseLat],
+        ],
+      });
     } else if (isNum(p.longitude) && isNum(p.latitude)) {
       this.onFlyTo?.({ lon: Number(p.longitude), lat: Number(p.latitude), zoom, pitch: 50, bearing: -15 });
     }

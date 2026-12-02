@@ -1,0 +1,834 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-02T13:02:29+00:00",
+  "title": "Design System: OpenEgiz Hydro Portal",
+  "extensions": {
+    "colorMeta": {
+      "paper": {
+        "role": "neutral",
+        "displayName": "Mineral Rag-Paper",
+        "canonical": "#f6f4ee",
+        "oklch": "oklch(96.7% 0.008 91.5)",
+        "tonalRamp": [
+          "#0b0b0a",
+          "#262523",
+          "#43423f",
+          "#63615d",
+          "#84827d",
+          "#a6a5a1",
+          "#cac9c6",
+          "#efeeed"
+        ],
+        "cssVar": "--paper"
+      },
+      "paper-raised": {
+        "role": "neutral",
+        "displayName": "Raised Paper",
+        "canonical": "#fbfaf6",
+        "oklch": "oklch(98.5% 0.005 95.1)",
+        "tonalRamp": [
+          "#0b0b0a",
+          "#252524",
+          "#424240",
+          "#62615e",
+          "#83827f",
+          "#a6a5a2",
+          "#c9c9c7",
+          "#efeeed"
+        ],
+        "cssVar": "--paper-raised"
+      },
+      "paper-sunk": {
+        "role": "neutral",
+        "displayName": "Sunk Paper",
+        "canonical": "#ece8df",
+        "oklch": "oklch(93.2% 0.013 86.8)",
+        "tonalRamp": [
+          "#0c0b09",
+          "#262522",
+          "#44423d",
+          "#64615a",
+          "#85827b",
+          "#a7a59f",
+          "#cbc9c5",
+          "#efeeec"
+        ],
+        "cssVar": "--paper-sunk"
+      },
+      "hud-bg": {
+        "role": "neutral",
+        "displayName": "Survey Glass",
+        "canonical": "rgba(246, 244, 238, 0.9)",
+        "oklch": "oklch(96.7% 0.008 91.5)",
+        "tonalRamp": [
+          "#0b0b0a",
+          "#262523",
+          "#43423f",
+          "#63615d",
+          "#84827d",
+          "#a6a5a1",
+          "#cac9c6",
+          "#efeeed"
+        ],
+        "cssVar": "--hud-bg"
+      },
+      "rule": {
+        "role": "neutral",
+        "displayName": "Datum Hairline",
+        "canonical": "#d8d2c5",
+        "oklch": "oklch(86.5% 0.019 86.2)",
+        "tonalRamp": [
+          "#0c0b09",
+          "#272520",
+          "#45423a",
+          "#656157",
+          "#878277",
+          "#a9a59c",
+          "#ccc9c3",
+          "#f0eeeb"
+        ],
+        "cssVar": "--rule"
+      },
+      "rule-strong": {
+        "role": "neutral",
+        "displayName": "Strong Datum",
+        "canonical": "#b9b09f",
+        "oklch": "oklch(76.0% 0.026 83.4)",
+        "tonalRamp": [
+          "#0d0b08",
+          "#28251e",
+          "#474137",
+          "#686053",
+          "#898173",
+          "#aaa499",
+          "#cdc9c0",
+          "#f1eee9"
+        ],
+        "cssVar": "--rule-strong"
+      },
+      "rule-faint": {
+        "role": "neutral",
+        "displayName": "Faint Datum",
+        "canonical": "#e6e1d6",
+        "oklch": "oklch(91.1% 0.016 86.4)",
+        "tonalRamp": [
+          "#0c0b09",
+          "#272521",
+          "#44423c",
+          "#656158",
+          "#868279",
+          "#a8a59e",
+          "#cbc9c4",
+          "#f0eeeb"
+        ],
+        "cssVar": "--rule-faint"
+      },
+      "ink": {
+        "role": "neutral",
+        "displayName": "Slate-Graphite Ink",
+        "canonical": "#18222b",
+        "oklch": "oklch(24.7% 0.022 246.0)",
+        "tonalRamp": [
+          "#090b0e",
+          "#21262a",
+          "#3c434a",
+          "#58636c",
+          "#79848e",
+          "#9da6ae",
+          "#c4cad0",
+          "#ebeff2"
+        ],
+        "cssVar": "--ink"
+      },
+      "ink-2": {
+        "role": "neutral",
+        "displayName": "Secondary Ink",
+        "canonical": "#3a4650",
+        "oklch": "oklch(38.7% 0.023 243.5)",
+        "tonalRamp": [
+          "#090b0e",
+          "#21262a",
+          "#3b434a",
+          "#58636c",
+          "#78848e",
+          "#9da6ae",
+          "#c3cad0",
+          "#ebeff2"
+        ],
+        "cssVar": "--ink-2"
+      },
+      "ink-3": {
+        "role": "neutral",
+        "displayName": "Meta Ink",
+        "canonical": "#55606a",
+        "oklch": "oklch(48.3% 0.021 245.7)",
+        "tonalRamp": [
+          "#090b0d",
+          "#21262a",
+          "#3c4349",
+          "#59636c",
+          "#79848d",
+          "#9ea6ae",
+          "#c4cacf",
+          "#ebeff2"
+        ],
+        "cssVar": "--ink-3"
+      },
+      "on-accent": {
+        "role": "neutral",
+        "displayName": "On-Accent White",
+        "canonical": "#ffffff",
+        "oklch": "oklch(100.0% 0.000 89.9)",
+        "tonalRamp": [
+          "#0b0b0b",
+          "#252525",
+          "#424242",
+          "#616161",
+          "#828282",
+          "#a5a5a5",
+          "#c9c9c9",
+          "#eeeeee"
+        ],
+        "cssVar": "--on-accent"
+      },
+      "hydro": {
+        "role": "primary",
+        "displayName": "Glacial Hydro-Blue",
+        "canonical": "#0f5c8a",
+        "oklch": "oklch(45.5% 0.102 242.1)",
+        "tonalRamp": [
+          "#020c16",
+          "#0c283b",
+          "#1a4664",
+          "#2a6790",
+          "#4d89b4",
+          "#7eabce",
+          "#aecee7",
+          "#dff1ff"
+        ],
+        "cssVar": "--hydro"
+      },
+      "hydro-ink": {
+        "role": "primary",
+        "displayName": "Deep Glacial Ink",
+        "canonical": "#0b4a70",
+        "oklch": "oklch(39.2% 0.087 242.1)",
+        "tonalRamp": [
+          "#030c14",
+          "#112738",
+          "#22465f",
+          "#35668a",
+          "#5788ad",
+          "#84aac8",
+          "#b2cde3",
+          "#e1f1fe"
+        ],
+        "cssVar": "--hydro-ink"
+      },
+      "hydro-soft": {
+        "role": "primary",
+        "displayName": "Hydro Wash",
+        "canonical": "rgba(15, 92, 138, 0.1)",
+        "oklch": "oklch(45.5% 0.102 242.1)",
+        "tonalRamp": [
+          "#020c16",
+          "#0c283b",
+          "#1a4664",
+          "#2a6790",
+          "#4d89b4",
+          "#7eabce",
+          "#aecee7",
+          "#dff1ff"
+        ],
+        "cssVar": "--hydro-soft"
+      },
+      "copper": {
+        "role": "secondary",
+        "displayName": "Copper Vermilion",
+        "canonical": "#c84b31",
+        "oklch": "oklch(57.8% 0.165 33.5)",
+        "tonalRamp": [
+          "#1a0401",
+          "#441208",
+          "#722414",
+          "#a43821",
+          "#cb5b44",
+          "#e38a76",
+          "#f8b7a8",
+          "#ffe4db"
+        ],
+        "cssVar": "--copper"
+      },
+      "copper-ink": {
+        "role": "secondary",
+        "displayName": "Burnt Copper",
+        "canonical": "#a63a22",
+        "oklch": "oklch(49.9% 0.147 34.0)",
+        "tonalRamp": [
+          "#190502",
+          "#41150b",
+          "#6e291a",
+          "#9e3f29",
+          "#c4614b",
+          "#dd8d7b",
+          "#f3b9ab",
+          "#ffe6dd"
+        ],
+        "cssVar": "--copper-ink"
+      },
+      "copper-soft": {
+        "role": "secondary",
+        "displayName": "Copper Wash",
+        "canonical": "rgba(200, 75, 49, 0.12)",
+        "oklch": "oklch(57.8% 0.165 33.5)",
+        "tonalRamp": [
+          "#1a0401",
+          "#441208",
+          "#722414",
+          "#a43821",
+          "#cb5b44",
+          "#e38a76",
+          "#f8b7a8",
+          "#ffe4db"
+        ],
+        "cssVar": "--copper-soft"
+      },
+      "teal": {
+        "role": "tertiary",
+        "displayName": "Survey Teal",
+        "canonical": "#1f7a6e",
+        "oklch": "oklch(52.5% 0.085 182.1)",
+        "tonalRamp": [
+          "#010e0c",
+          "#082b27",
+          "#154c44",
+          "#226f64",
+          "#489186",
+          "#7cb1a8",
+          "#add2cb",
+          "#dff4f0"
+        ],
+        "cssVar": "--teal"
+      },
+      "teal-ink": {
+        "role": "tertiary",
+        "displayName": "Survey Teal Ink",
+        "canonical": "#17665c",
+        "oklch": "oklch(46.2% 0.075 182.5)",
+        "tonalRamp": [
+          "#030e0c",
+          "#0d2b26",
+          "#1d4b44",
+          "#2e6e64",
+          "#519086",
+          "#81b0a8",
+          "#b0d1cb",
+          "#e0f3ef"
+        ],
+        "cssVar": "--teal-ink"
+      },
+      "teal-soft": {
+        "role": "tertiary",
+        "displayName": "Survey Teal Wash",
+        "canonical": "rgba(31, 122, 110, 0.1)",
+        "oklch": "oklch(52.5% 0.085 182.1)",
+        "tonalRamp": [
+          "#010e0c",
+          "#082b27",
+          "#154c44",
+          "#226f64",
+          "#489186",
+          "#7cb1a8",
+          "#add2cb",
+          "#dff4f0"
+        ],
+        "cssVar": "--teal-soft"
+      },
+      "ochre": {
+        "role": "tertiary",
+        "displayName": "Field Ochre",
+        "canonical": "#9a6b2f",
+        "oklch": "oklch(56.5% 0.097 70.1)",
+        "tonalRamp": [
+          "#120902",
+          "#332109",
+          "#583b15",
+          "#805823",
+          "#a47945",
+          "#c09e77",
+          "#ddc5a9",
+          "#faecdc"
+        ],
+        "cssVar": "--ochre"
+      },
+      "ochre-ink": {
+        "role": "tertiary",
+        "displayName": "Field Ochre Ink",
+        "canonical": "#7d5420",
+        "oklch": "oklch(48.1% 0.086 69.2)",
+        "tonalRamp": [
+          "#120902",
+          "#32210d",
+          "#563c1c",
+          "#7e592d",
+          "#a17a4e",
+          "#be9f7d",
+          "#dbc5ad",
+          "#f9ecde"
+        ],
+        "cssVar": "--ochre-ink"
+      },
+      "ochre-soft": {
+        "role": "tertiary",
+        "displayName": "Field Ochre Wash",
+        "canonical": "rgba(154, 107, 47, 0.12)",
+        "oklch": "oklch(56.5% 0.097 70.1)",
+        "tonalRamp": [
+          "#120902",
+          "#332109",
+          "#583b15",
+          "#805823",
+          "#a47945",
+          "#c09e77",
+          "#ddc5a9",
+          "#faecdc"
+        ],
+        "cssVar": "--ochre-soft"
+      },
+      "violet": {
+        "role": "tertiary",
+        "displayName": "Satellite Violet",
+        "canonical": "#6b3fa0",
+        "oklch": "oklch(46.9% 0.152 301.7)",
+        "tonalRamp": [
+          "#0e0619",
+          "#2c1b42",
+          "#4d3270",
+          "#704aa1",
+          "#926cc6",
+          "#b195dc",
+          "#d1bff2",
+          "#f3e9ff"
+        ],
+        "cssVar": "--violet"
+      },
+      "violet-soft": {
+        "role": "tertiary",
+        "displayName": "Satellite Violet Wash",
+        "canonical": "rgba(107, 63, 160, 0.14)",
+        "oklch": "oklch(46.9% 0.152 301.7)",
+        "tonalRamp": [
+          "#0e0619",
+          "#2c1b42",
+          "#4d3270",
+          "#704aa1",
+          "#926cc6",
+          "#b195dc",
+          "#d1bff2",
+          "#f3e9ff"
+        ],
+        "cssVar": "--violet-soft"
+      },
+      "muted-gray": {
+        "role": "neutral",
+        "displayName": "Muted Gray",
+        "canonical": "#8a8f93",
+        "oklch": "oklch(64.7% 0.008 241.7)",
+        "tonalRamp": [
+          "#0a0b0c",
+          "#232527",
+          "#3f4245",
+          "#5e6265",
+          "#7f8386",
+          "#a2a5a8",
+          "#c7c9cb",
+          "#edeff0"
+        ],
+        "cssVar": "--muted-gray"
+      },
+      "hud-bg-satellite": {
+        "role": "neutral",
+        "displayName": "Survey Glass (satellite)",
+        "canonical": "rgba(246, 244, 238, 0.96)",
+        "oklch": "oklch(96.7% 0.008 91.5)",
+        "tonalRamp": [
+          "#0b0b0a",
+          "#262523",
+          "#43423f",
+          "#63615d",
+          "#84827d",
+          "#a6a5a1",
+          "#cac9c6",
+          "#efeeed"
+        ],
+        "cssVar": "--hud-bg on :root[data-basemap=\"satellite\"]"
+      },
+      "rule-satellite": {
+        "role": "neutral",
+        "displayName": "Datum Hairline (satellite)",
+        "canonical": "#b9b09f",
+        "oklch": "oklch(76.0% 0.026 83.4)",
+        "tonalRamp": [
+          "#0d0b08",
+          "#28251e",
+          "#474137",
+          "#686053",
+          "#898173",
+          "#aaa499",
+          "#cdc9c0",
+          "#f1eee9"
+        ],
+        "cssVar": "--rule on :root[data-basemap=\"satellite\"]"
+      },
+      "rule-strong-satellite": {
+        "role": "neutral",
+        "displayName": "Strong Datum (satellite)",
+        "canonical": "#8f8676",
+        "oklch": "oklch(62.3% 0.026 82.1)",
+        "tonalRamp": [
+          "#0d0b08",
+          "#28251e",
+          "#474137",
+          "#686053",
+          "#898173",
+          "#aba499",
+          "#cdc8c0",
+          "#f1eee9"
+        ],
+        "cssVar": "--rule-strong on :root[data-basemap=\"satellite\"]"
+      }
+    },
+    "typographyMeta": {
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "Workspace titles (Validation Lab, Digital Twins)."
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "Site Passport title; balanced wrap."
+      },
+      "title-small": {
+        "displayName": "Title Small",
+        "purpose": "Theater dialog title."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Base text and nav tabs."
+      },
+      "body-small": {
+        "displayName": "Body Small",
+        "purpose": "Buttons, segmented controls, layer rows, table cells, spec labels."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Field/KPI labels, badges, tooltip body; the 12px HTML floor."
+      },
+      "data-figure": {
+        "displayName": "Data Figure",
+        "purpose": "Passport KPI values, mono tabular."
+      },
+      "data": {
+        "displayName": "Data",
+        "purpose": "Spec values, readouts, inputs, validation stats."
+      },
+      "data-small": {
+        "displayName": "Data Small",
+        "purpose": "Telemetry strip, scale label, IDs, meta lines."
+      }
+    },
+    "shadows": [
+      {
+        "name": "shadow-edge",
+        "value": "0 1px 2px rgba(24, 34, 43, 0.1)",
+        "purpose": "Floating HUD plates, hover tooltip, popovers; always with a 1px rule border."
+      },
+      {
+        "name": "shadow-drawer",
+        "value": "-10px 0 24px -16px rgba(24, 34, 43, 0.28)",
+        "purpose": "Site Passport left edge only."
+      },
+      {
+        "name": "shadow-hud",
+        "value": "0 1px 2px rgba(24, 34, 43, 0.08), 0 8px 24px rgba(24, 34, 43, 0.1)",
+        "purpose": "Cutaway theater dialog only (not applied to bordered HUD plates)."
+      },
+      {
+        "name": "shadow-edge (satellite)",
+        "value": "0 1px 3px rgba(0, 0, 0, 0.35)",
+        "purpose": "Override on :root[data-basemap=\"satellite\"]."
+      },
+      {
+        "name": "shadow-hud (satellite)",
+        "value": "0 1px 2px rgba(0, 0, 0, 0.25), 0 10px 28px rgba(0, 0, 0, 0.35)",
+        "purpose": "Override on :root[data-basemap=\"satellite\"]."
+      },
+      {
+        "name": "dialog-backdrop",
+        "value": "rgba(24, 34, 43, 0.55) + backdrop-filter: blur(4px)",
+        "purpose": "Theater dialog ::backdrop."
+      },
+      {
+        "name": "hud-glass",
+        "value": "backdrop-filter: blur(12px)",
+        "purpose": "--hud-blur; floating plates over the map or 3D stage only."
+      }
+    ],
+    "motion": [
+      {
+        "name": "ease-out",
+        "value": "cubic-bezier(0.16, 1, 0.3, 1)",
+        "purpose": "--ease-out; all UI state transitions."
+      },
+      {
+        "name": "dur",
+        "value": "160ms",
+        "purpose": "--dur; colour, border, opacity and chevron transitions."
+      },
+      {
+        "name": "map-fly",
+        "value": "1100ms",
+        "purpose": "Camera flights to sites and presets (0 under reduced motion)."
+      },
+      {
+        "name": "map-pitch",
+        "value": "450-600ms",
+        "purpose": "2D/3D and pitch eases (0 under reduced motion)."
+      },
+      {
+        "name": "map-zoom-step",
+        "value": "300ms",
+        "purpose": "Zoom buttons (0 under reduced motion)."
+      },
+      {
+        "name": "map-paint",
+        "value": "0ms",
+        "purpose": "Style paint transitions are disabled (draped terrain textures)."
+      },
+      {
+        "name": "reduced-motion",
+        "value": "1ms",
+        "purpose": "prefers-reduced-motion caps CSS transitions/animations; map and cutaway snap."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "compact-workbench",
+        "value": "1240px",
+        "purpose": "max-width: passport 320px, profile 224px, presets hide with passport open."
+      },
+      {
+        "name": "narrow",
+        "value": "900px",
+        "purpose": "max-width: brand title hides, camera cluster stacks, validation plots single column."
+      }
+    ],
+    "geometry": {
+      "header-h": "48px",
+      "passport-w": "384px (320px <= 1240px)",
+      "cad-h": "248px (224px <= 1240px)",
+      "sheet-w": "304px"
+    },
+    "focusRing": "outline: 2px solid var(--hydro); outline-offset: 2px (inset -2px in rows/tabs/lists, 0 on fields and segments)",
+    "cartography": {
+      "terrainExaggeration": 1.8,
+      "hillshade": {
+        "primary": "315deg; 0.6 relief / 0.66 topo / 0.1 satellite",
+        "fill": "225deg; 0.24 / 0.26 / 0"
+      },
+      "riverWidthByDischarge": "q_avg_m3s 0.5->0.7px, 5->1.3, 25->2.2, 100->3.6, 400->5.2",
+      "headRamp": "net_head_m 0 #2c6e96, 20 #4f7488, 55 #a8794f, 110 #c84b31, 260 #7f2714 (interpolate-lab)",
+      "curtains": "focused site + active backbone only; height = gross_head_m x 1.8, cap 1500 m",
+      "sky": {
+        "sky-color": "#c9d5dd",
+        "horizon-color": "#efe8da",
+        "fog-color": "#ebe5d8"
+      },
+      "satelliteRiver": "#4d9bcf"
+    },
+    "cutaway": {
+      "toneMapping": "ACESFilmic",
+      "exposure": 1.08,
+      "output": "sRGB",
+      "environment": "procedural PMREM studio",
+      "fovDeg": 30,
+      "stageClear": {
+        "compact": "#ece8df",
+        "theater": "#e3ded3"
+      },
+      "scenarios": [
+        "normal",
+        "drought_30",
+        "wet_25"
+      ],
+      "cameraPresets": [
+        "overview",
+        "intake",
+        "turbine",
+        "section",
+        "reset"
+      ]
+    }
+  },
+  "components": [
+    {
+      "name": "Top Bar",
+      "kind": "nav",
+      "refersTo": "top-bar",
+      "description": "48px paper strip: brand mark, centred view tabs with hydro underline, EN | ҚАЗ switch.",
+      "html": "<header class=\"ds-top-bar\"><span class=\"ds-brand\"><svg width=\"22\" height=\"22\" viewBox=\"0 0 22 22\" fill=\"none\" aria-hidden=\"true\"><rect x=\"1\" y=\"1\" width=\"20\" height=\"20\" rx=\"1.5\" stroke=\"#18222b\" stroke-width=\"1.25\"/><path d=\"M3.5 15.5C7 12.6 11.4 12.2 18.5 15.8\" stroke=\"#0f5c8a\" stroke-width=\"1.5\"/><path d=\"M4 5.5H9.5V9.5H14V13H18\" stroke=\"#c84b31\" stroke-width=\"1.75\"/></svg>OpenEgiz Hydro</span><nav class=\"ds-nav\"><button class=\"ds-nav-btn ds-active\">Atlas</button><button class=\"ds-nav-btn\">Validation</button><button class=\"ds-nav-btn\">Twins</button></nav><span class=\"ds-lang\"><button class=\"ds-lang-btn ds-active\">EN</button><button class=\"ds-lang-btn\">ҚАЗ</button></span></header>",
+      "css": ".ds-top-bar{font-family: var(--font-sans, \"IBM Plex Sans\", system-ui, sans-serif);display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:16px;height:48px;padding:0 16px;background:var(--paper,#f6f4ee);border-bottom:1px solid var(--rule,#d8d2c5);color:var(--ink,#18222b);font-size:14px}.ds-brand{display:flex;align-items:center;gap:10px;font-weight:600}.ds-nav{display:flex;gap:8px;height:100%}.ds-nav-btn{font:inherit;height:100%;padding:2px 12px 0;background:transparent;border:none;border-bottom:2px solid transparent;color:var(--ink-2,#3a4650);font-weight:500;cursor:pointer;transition:color 160ms cubic-bezier(0.16,1,0.3,1),border-color 160ms cubic-bezier(0.16,1,0.3,1)}.ds-nav-btn:hover{color:var(--ink,#18222b);border-bottom-color:var(--rule-strong,#b9b09f)}.ds-nav-btn.ds-active{color:var(--hydro-ink,#0b4a70);font-weight:600;border-bottom-color:var(--hydro,#0f5c8a)}.ds-nav-btn:focus-visible,.ds-lang-btn:focus-visible{outline:2px solid var(--hydro,#0f5c8a);outline-offset:-2px}.ds-lang{justify-self:end;display:inline-flex;gap:2px;padding:2px;border:1px solid var(--rule,#d8d2c5);border-radius:3px;background:var(--paper-raised,#fbfaf6)}.ds-lang-btn{font:inherit;min-width:40px;height:26px;padding:0 8px;border:none;border-radius:2px;background:transparent;color:var(--ink-2,#3a4650);font-size:12px;font-weight:600;letter-spacing:0.04em;cursor:pointer}.ds-lang-btn:hover{background:var(--paper-sunk,#ece8df);color:var(--ink,#18222b)}.ds-lang-btn.ds-active{background:var(--ink,#18222b);color:var(--paper-raised,#fbfaf6)}"
+    },
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Copper call-to-action; one per screen (Promote to Digital Twin).",
+      "html": "<button class=\"ds-btn-primary\">Promote to Digital Twin</button>",
+      "css": ".ds-btn-primary{font-family: var(--font-sans, \"IBM Plex Sans\", system-ui, sans-serif);display:inline-flex;align-items:center;justify-content:center;min-height:40px;padding:0 16px;border:1px solid var(--copper,#c84b31);border-radius:2px;background:var(--copper,#c84b31);color:var(--on-accent,#fff);font-size:14px;font-weight:600;cursor:pointer;transition:background-color 160ms cubic-bezier(0.16,1,0.3,1),border-color 160ms cubic-bezier(0.16,1,0.3,1)}.ds-btn-primary:hover{background:var(--copper-ink,#a63a22);border-color:var(--copper-ink,#a63a22)}.ds-btn-primary:focus-visible{outline:2px solid var(--hydro,#0f5c8a);outline-offset:2px}"
+    },
+    {
+      "name": "Secondary Button",
+      "kind": "button",
+      "refersTo": "button-secondary",
+      "description": "Raised paper action with a hairline border (Focus on Map, exports).",
+      "html": "<button class=\"ds-btn-secondary\">Focus on Map</button>",
+      "css": ".ds-btn-secondary{font-family: var(--font-sans, \"IBM Plex Sans\", system-ui, sans-serif);display:inline-flex;align-items:center;justify-content:center;min-height:34px;padding:0 16px;border:1px solid var(--rule,#d8d2c5);border-radius:2px;background:var(--paper-raised,#fbfaf6);color:var(--ink,#18222b);font-size:13px;font-weight:500;cursor:pointer;transition:border-color 160ms cubic-bezier(0.16,1,0.3,1),background-color 160ms cubic-bezier(0.16,1,0.3,1)}.ds-btn-secondary:hover{border-color:var(--rule-strong,#b9b09f);background:var(--paper,#f6f4ee)}.ds-btn-secondary:focus-visible{outline:2px solid var(--hydro,#0f5c8a);outline-offset:2px}"
+    },
+    {
+      "name": "Segmented Control (HUD)",
+      "kind": "chip",
+      "refersTo": "seg-button",
+      "description": "Floating glass segmented group: basemap, 2D/3D, scenarios, camera presets.",
+      "html": "<div class=\"ds-seg\" role=\"group\"><button class=\"ds-seg-btn\" aria-pressed=\"true\">Relief</button><button class=\"ds-seg-btn\" aria-pressed=\"false\">Topo</button><button class=\"ds-seg-btn\" aria-pressed=\"false\">Satellite</button></div>",
+      "css": ".ds-seg{font-family: var(--font-sans, \"IBM Plex Sans\", system-ui, sans-serif);display:inline-flex;gap:2px;padding:2px;border:1px solid var(--rule,#d8d2c5);border-radius:3px;background:var(--hud-bg,rgba(246,244,238,0.9));-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);box-shadow:var(--shadow-edge,0 1px 2px rgba(24,34,43,0.1))}.ds-seg-btn{font:inherit;min-height:28px;padding:0 10px;border:none;border-radius:2px;background:transparent;color:var(--ink-2,#3a4650);font-size:13px;font-weight:500;cursor:pointer;transition:background-color 160ms cubic-bezier(0.16,1,0.3,1),color 160ms cubic-bezier(0.16,1,0.3,1)}.ds-seg-btn:hover{background:var(--paper-sunk,#ece8df);color:var(--ink,#18222b)}.ds-seg-btn[aria-pressed=\"true\"]{background:var(--hydro,#0f5c8a);color:var(--on-accent,#fff)}.ds-seg-btn:focus-visible{outline:2px solid var(--hydro,#0f5c8a);outline-offset:0}"
+    },
+    {
+      "name": "Survey Input",
+      "kind": "input",
+      "refersTo": "input-field",
+      "description": "Mono tabular numeric field on raised paper; hydro border on focus.",
+      "html": "<label class=\"ds-field\"><span class=\"ds-field-label\">Min head, m</span><input class=\"ds-input\" value=\"120\" inputmode=\"decimal\"></label>",
+      "css": ".ds-field{font-family: var(--font-sans, \"IBM Plex Sans\", system-ui, sans-serif);display:flex;flex-direction:column;gap:4px;width:180px}.ds-field-label{font-size:12px;font-weight:500;color:var(--ink-2,#3a4650)}.ds-input{font-family: var(--font-mono, \"IBM Plex Mono\", ui-monospace, monospace); font-variant-numeric: tabular-nums;min-height:32px;padding:0 8px;border:1px solid var(--rule,#d8d2c5);border-radius:2px;background:var(--paper-raised,#fbfaf6);color:var(--ink,#18222b);font-size:13px;transition:border-color 160ms cubic-bezier(0.16,1,0.3,1)}.ds-input:hover{border-color:var(--rule-strong,#b9b09f)}.ds-input:focus-visible{outline:2px solid var(--hydro,#0f5c8a);outline-offset:0;border-color:var(--hydro,#0f5c8a)}"
+    },
+    {
+      "name": "Status Badges",
+      "kind": "chip",
+      "refersTo": "status-badge",
+      "description": "Sharp 22px semantic badges: teal OK, ochre risk, copper stress only, violet SWOT.",
+      "html": "<div class=\"ds-badges\"><span class=\"ds-badge ds-teal\">Eco-flow met</span><span class=\"ds-badge ds-ochre\">High risk</span><span class=\"ds-badge ds-copper\">Eco-flow stress</span><span class=\"ds-badge ds-violet\">SWOT observed</span><span class=\"ds-badge ds-violet-outline\">Blind zone</span></div>",
+      "css": ".ds-badges{font-family: var(--font-sans, \"IBM Plex Sans\", system-ui, sans-serif);display:flex;flex-wrap:wrap;gap:4px}.ds-badge{display:inline-flex;align-items:center;min-height:22px;padding:0 7px;border:1px solid transparent;border-radius:2px;font-size:12px;font-weight:500;white-space:nowrap}.ds-teal{background:var(--teal-soft,rgba(31,122,110,0.1));color:var(--teal-ink,#17665c)}.ds-ochre{background:var(--ochre-soft,rgba(154,107,47,0.12));color:var(--ochre-ink,#7d5420)}.ds-copper{border-color:var(--copper,#c84b31);background:var(--copper-soft,rgba(200,75,49,0.12));color:var(--copper-ink,#a63a22)}.ds-violet{background:var(--violet,#6b3fa0);color:var(--on-accent,#fff)}.ds-violet-outline{border:1px dashed var(--violet,#6b3fa0);color:var(--violet,#6b3fa0)}"
+    },
+    {
+      "name": "Passport KPI Matrix",
+      "kind": "card",
+      "refersTo": "kpi-cell",
+      "description": "Ruled 2x2 datasheet: flush cells, 1px gaps show the rule colour, mono tabular figures.",
+      "html": "<div class=\"ds-kpis\"><div class=\"ds-kpi\"><span class=\"ds-kpi-label\">Installed power</span><span class=\"ds-kpi-val\">24.6<span class=\"ds-kpi-unit\">MW</span></span></div><div class=\"ds-kpi\"><span class=\"ds-kpi-label\">Net head</span><span class=\"ds-kpi-val ds-copper-val\">312<span class=\"ds-kpi-unit\">m</span></span></div><div class=\"ds-kpi\"><span class=\"ds-kpi-label\">Annual energy</span><span class=\"ds-kpi-val\">118.2<span class=\"ds-kpi-unit\">GWh</span></span></div><div class=\"ds-kpi\"><span class=\"ds-kpi-label\">LCOE</span><span class=\"ds-kpi-val\">41.7<span class=\"ds-kpi-unit\">USD/MWh</span></span></div></div>",
+      "css": ".ds-kpis{font-family: var(--font-sans, \"IBM Plex Sans\", system-ui, sans-serif);display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1px;width:340px;background:var(--rule,#d8d2c5);border:1px solid var(--rule,#d8d2c5);border-radius:2px;overflow:hidden}.ds-kpi{display:flex;flex-direction:column;gap:1px;padding:7px 10px 8px;background:var(--paper-raised,#fbfaf6)}.ds-kpi:hover{background:var(--paper,#f6f4ee)}.ds-kpi-label{font-size:12px;color:var(--ink-3,#55606a)}.ds-kpi-val{font-family: var(--font-mono, \"IBM Plex Mono\", ui-monospace, monospace); font-variant-numeric: tabular-nums;font-size:18px;font-weight:500;letter-spacing:-0.02em;color:var(--ink,#18222b);white-space:nowrap}.ds-copper-val{color:var(--copper-ink,#a63a22)}.ds-kpi-unit{font-family: var(--font-sans, \"IBM Plex Sans\", system-ui, sans-serif);margin-left:4px;font-size:12px;font-weight:500;letter-spacing:0;color:var(--ink-2,#3a4650)}"
+    },
+    {
+      "name": "Telemetry Strip + Scale Bar",
+      "kind": "custom",
+      "refersTo": "hud-plate",
+      "description": "Compact glass HUD row: Lat/Lon/Elev mono readouts and an open-bracket scale ruler.",
+      "html": "<div class=\"ds-tele\"><span class=\"ds-tele-cell\"><span class=\"ds-tele-key\">Lat</span><span class=\"ds-tele-val\">43.0512°</span></span><span class=\"ds-tele-cell\"><span class=\"ds-tele-key\">Lon</span><span class=\"ds-tele-val\">77.1034°</span></span><span class=\"ds-tele-cell\"><span class=\"ds-tele-key\">Elev</span><span class=\"ds-tele-val\">2 184 m</span></span><span class=\"ds-scale\"><span class=\"ds-scale-rule\"></span><span class=\"ds-tele-val\">5 km</span></span></div>",
+      "css": ".ds-tele{font-family: var(--font-sans, \"IBM Plex Sans\", system-ui, sans-serif);display:inline-flex;align-items:center;gap:12px;padding:7px 10px;font-size:12px;line-height:1;white-space:nowrap;background:var(--hud-bg,rgba(246,244,238,0.9));-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);border:1px solid var(--rule,#d8d2c5);border-radius:3px;box-shadow:var(--shadow-edge,0 1px 2px rgba(24,34,43,0.1))}.ds-tele-cell{display:inline-flex;align-items:baseline;gap:5px}.ds-tele-key{color:var(--ink-3,#55606a);font-weight:500}.ds-tele-val{font-family: var(--font-mono, \"IBM Plex Mono\", ui-monospace, monospace); font-variant-numeric: tabular-nums;color:var(--ink,#18222b)}.ds-scale{display:flex;align-items:center;gap:6px;padding-left:12px;border-left:1px solid var(--rule,#d8d2c5);align-self:stretch}.ds-scale-rule{display:block;width:48px;height:6px;border:1px solid var(--ink,#18222b);border-top:none}"
+    },
+    {
+      "name": "Callout Pin",
+      "kind": "custom",
+      "refersTo": "callout-tag",
+      "description": "HTML pin over the 3D cutaway: current-colour dot, leader, raised ticket; copper for head/elevation or stress.",
+      "html": "<div class=\"ds-pin-stage\"><div class=\"ds-pin ds-pin-copper\" style=\"transform:translate(40px,40px)\"><span class=\"ds-pin-dot\"></span><span class=\"ds-pin-tag\"><span class=\"ds-pin-key\">Net head</span><span class=\"ds-pin-val\">312 m</span></span></div><div class=\"ds-pin ds-pin-teal\" style=\"transform:translate(40px,90px)\"><span class=\"ds-pin-dot\"></span><span class=\"ds-pin-tag\"><span class=\"ds-pin-key\">Eco-flow</span><span class=\"ds-pin-val\">1.8 m³/s</span></span></div></div>",
+      "css": ".ds-pin-stage{font-family: var(--font-sans, \"IBM Plex Sans\", system-ui, sans-serif);position:relative;width:260px;height:130px;background:var(--paper-sunk,#ece8df);border:1px solid var(--rule,#d8d2c5);border-radius:3px;overflow:hidden}.ds-pin{position:absolute;left:0;top:0;width:0;height:0;color:var(--ink,#18222b);transition:opacity 160ms cubic-bezier(0.16,1,0.3,1)}.ds-pin-copper{color:var(--copper,#c84b31)}.ds-pin-teal{color:var(--teal,#1f7a6e)}.ds-pin-dot{position:absolute;left:-4px;top:-4px;width:8px;height:8px;border-radius:50%;background:currentColor;box-shadow:0 0 0 1.5px var(--paper-raised,#fbfaf6)}.ds-pin-tag{position:absolute;left:12px;top:-11px;display:inline-flex;align-items:baseline;gap:6px;padding:2px 6px;border:1px solid var(--rule-strong,#b9b09f);border-radius:2px;background:var(--paper-raised,#fbfaf6);font-size:12px;line-height:1.35;white-space:nowrap}.ds-pin-tag::before{content:\"\";position:absolute;right:100%;top:50%;width:8px;height:1px;background:currentColor}.ds-pin:hover .ds-pin-tag{border-color:currentColor}.ds-pin-key{color:var(--ink-2,#3a4650)}.ds-pin-val{font-family: var(--font-mono, \"IBM Plex Mono\", ui-monospace, monospace); font-variant-numeric: tabular-nums;font-weight:500;color:var(--ink,#18222b)}.ds-pin-copper .ds-pin-val{color:var(--copper-ink,#a63a22)}.ds-pin-teal .ds-pin-val{color:var(--teal-ink,#17665c)}"
+    },
+    {
+      "name": "Data Table Row (active + muted)",
+      "kind": "custom",
+      "refersTo": "table-header",
+      "description": "Shared residual/roster table: rule-strong header rule, right-aligned mono numbers, hydro-wash hover, greyed-out excluded row.",
+      "html": "<table class=\"ds-table\"><thead><tr><th>Plant</th><th class=\"ds-num\">Model, MW</th><th class=\"ds-num\">Residual</th></tr></thead><tbody><tr class=\"ds-row\" tabindex=\"0\"><td><strong>Moinak</strong></td><td class=\"ds-num\">298.4</td><td class=\"ds-num ds-pos\">+3.1%</td></tr><tr class=\"ds-row\" tabindex=\"0\"><td><strong>Kerbulak</strong></td><td class=\"ds-num\">47.9</td><td class=\"ds-num ds-neg\">−12.6%</td></tr><tr class=\"ds-row ds-muted\" tabindex=\"0\"><td><strong>Unlocated plant</strong> <span class=\"ds-tag\">Not located</span></td><td class=\"ds-num\">—</td><td class=\"ds-num\">—</td></tr></tbody></table>",
+      "css": ".ds-table{font-family: var(--font-sans, \"IBM Plex Sans\", system-ui, sans-serif);width:420px;border-collapse:collapse;font-size:13px;background:var(--paper-raised,#fbfaf6);border:1px solid var(--rule,#d8d2c5)}.ds-table th,.ds-table td{padding:6px 10px;border-bottom:1px solid var(--rule-faint,#e6e1d6);text-align:left;white-space:nowrap}.ds-table th{background:var(--paper,#f6f4ee);border-bottom-color:var(--rule-strong,#b9b09f);font-size:12px;font-weight:600;color:var(--ink-2,#3a4650)}.ds-table td.ds-num{font-family: var(--font-mono, \"IBM Plex Mono\", ui-monospace, monospace); font-variant-numeric: tabular-nums;text-align:right}.ds-table th.ds-num{text-align:right}.ds-row{cursor:pointer;transition:background-color 160ms cubic-bezier(0.16,1,0.3,1)}.ds-row:hover,.ds-row:focus-visible{background:var(--hydro-soft,rgba(15,92,138,0.1))}.ds-row:focus-visible{outline:2px solid var(--hydro,#0f5c8a);outline-offset:-2px}.ds-pos{color:var(--hydro-ink,#0b4a70)}.ds-neg{color:var(--ochre-ink,#7d5420)}.ds-muted td,.ds-muted strong{color:var(--ink-3,#55606a)}.ds-muted strong{font-weight:500}.ds-tag{display:inline-flex;align-items:center;min-height:20px;margin-left:6px;padding:0 6px;border:1px dashed var(--muted-gray,#8a8f93);border-radius:2px;color:var(--ink-3,#55606a);font-size:12px;font-weight:500}"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Alpine Survey Sheet",
+    "overview": "The portal is a hydrographic survey sheet laid over live 3D mountain terrain. The direction is \"Swisstopo Alpine Survey\": warm mineral rag-paper, engraved 1px datum hairlines, slate-graphite ink, glacial hydro-blue for water and navigation, and a single copper-vermilion reserved for what the engineer has selected or must not miss. The map owns the viewport. Every other surface is either a small ruled plate floating at a corner of the map or a paper drawer that slides in on demand and recedes when the engineer goes back to the terrain.\n\nDensity is high but disciplined. Figures sit in IBM Plex Mono with tabular numerals on strict right-aligned columns; labels sit in IBM Plex Sans. Structure comes from hairline rules and flush ruled grids, not from cards, fills or shadows. Corners are sharp engineering radii (2–4px). The interface stays light even over satellite imagery: plates become more opaque and their rules darken, but they never turn dark.\n\nRejected: generic rounded SaaS map cards and dark tactical sci-fi HUDs. The product binding from PRODUCT.md applies everywhere: a light engineering-cartographic tone for the workspace, with satellite imagery and a high-contrast 3D cutaway as supported modes, and strict EN / ҚАЗ parity.",
+    "keyCharacteristics": [
+      "Full-bleed 3D Terrarium terrain; chrome is small and sits at the four corners.",
+      "Warm paper surfaces (#f6f4ee family) and 1px hairline rules instead of elevation.",
+      "One sparse accent (copper) for selection, elevation callouts, the primary call-to-action and eco-flow stress.",
+      "Hydro-blue carries water, active navigation, links and focus.",
+      "Monospace tabular figures for every data readout; sans for every label.",
+      "Sharp 2–4px radii; dots are the only round shapes.",
+      "Excluded or inactive rows are greyed out but stay usable."
+    ],
+    "rules": [
+      {
+        "name": "The Copper Rule",
+        "body": "Copper means \"selected, measured drop, act here, or stressed\", and nothing else. It is allowed on the active selection, elevation and head callouts, the single primary CTA, and eco-flow stress. A label, a turbine name, a KPI value such as capacity or LCOE, or a plain high-risk status is never copper: high risk is an ochre badge, a negative What-If NPV is ochre-ink, and the turbine name in the cutaway meta strip is forced back to hydro-ink. On a typical screen copper covers well under 10% of the surface.",
+        "section": "colors"
+      },
+      {
+        "name": "The Water Is Blue Rule",
+        "body": "Anything that is water or \"you are here in the UI\" is hydro-blue: rivers, the active tab, the pressed segment, the focus ring. Status meaning goes to teal, ochre and violet, never to hydro.",
+        "section": "colors"
+      },
+      {
+        "name": "The Grey Is Absence Rule",
+        "body": "Muted gray and grayscale filters only signal \"no model match\" or \"no telemetry yet\". Text in these rows drops to ink-3 (still AA) with a lighter name weight; muted gray stays on rules and tags. These rows stay clickable and keep their layout.",
+        "section": "colors"
+      },
+      {
+        "name": "The Tabular Figures Rule",
+        "body": "Every number a user reads or compares uses `font-variant-numeric: tabular-nums`, and numeric table columns are right-aligned in mono, with the header in sans. Charts set it on the whole SVG.",
+        "section": "typography"
+      },
+      {
+        "name": "The Mono Is For Measures Rule",
+        "body": "Plex Mono is for figures, coordinates, IDs and units-bearing values only. Labels, titles and prose are never mono.",
+        "section": "typography"
+      },
+      {
+        "name": "The EN / ҚАЗ Rule",
+        "body": "Every visible string goes through an i18n key with an equal Kazakh Cyrillic counterpart (343 keys in each file). Units are localised too (МВт, м, км, м³/с, USD/МВт·сағ, USD/кВт). There is no third language and no Russian. Layouts must hold the longer Kazakh strings at 1024px; the product name keeps `translate=\"no\"`.",
+        "section": "typography"
+      },
+      {
+        "name": "The Map Owns The Viewport Rule",
+        "body": "New chrome must justify its area against the coverage budget. If it isn't needed right now, it stays closed.",
+        "section": "layout"
+      },
+      {
+        "name": "The Hairline Before Shadow Rule",
+        "body": "A surface is separated by a 1px rule first. A wide soft shadow under a 1px border is not used on HUD plates; only the dialog carries the wide shadow.",
+        "section": "elevation"
+      },
+      {
+        "name": "The Glass Is For Floating Rule",
+        "body": "`backdrop-filter: blur(12px)` (hud-blur) belongs only to plates that float over the map or 3D stage. Docked drawers are solid paper.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "**Do** take every colour, size, radius and spacing from the `:root` tokens in `examples/hydro/portal/static/styles.css`. Map and chart code that can't read CSS variables mirrors the same hex values.",
+      "**Do** separate surfaces with 1px rule hairlines and flush ruled grids (gap 1px over a rule background).",
+      "**Do** set numbers in Plex Mono with `tabular-nums`, right-aligned, with units in 12px sans ink-2.",
+      "**Do** keep floating chrome on hud-bg glass with blur(12px), a rule border, radius-2 and the Edge shadow, and check it against the satellite override.",
+      "**Do** keep copper for the active selection, elevation / head callouts, the single primary CTA and eco-flow stress.",
+      "**Do** grey out excluded or inactive rows (ink-3 text, muted-gray rules and tags, grayscale) while keeping them clickable.",
+      "**Do** add every visible string to both `i18n/en.json` and `i18n/kz.json` with Kazakh Cyrillic units.",
+      "**Do** honour `prefers-reduced-motion` in CSS, map camera calls and the cutaway."
+    ],
+    "donts": [
+      "**Don't** use radii above 4px or pill shapes; only true dots are round.",
+      "**Don't** use dark HUD plates or a dark theme over the map, even on satellite.",
+      "**Don't** use copper for labels, decoration, generic warnings or plain high-risk status (use ochre).",
+      "**Don't** put a wide soft shadow under a 1px-bordered HUD plate.",
+      "**Don't** set HTML text below 12px, or SVG chart text below 10px.",
+      "**Don't** draw text inside the WebGL cutaway scene; use HTML callout pins.",
+      "**Don't** add a third UI language or any Russian strings.",
+      "**Don't** open drawers or curtains by default; the map stays at least 75% unobstructed."
+    ]
+  }
+}
