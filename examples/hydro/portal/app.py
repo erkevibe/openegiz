@@ -112,6 +112,36 @@ def create_fastapi_app(
         resp = service.engineering_whatif(_query_dict(request))
         return JSONResponse(status_code=resp.status, content=resp.body)
 
+    @app.post("/api/sites/{site_id:path}/promote")
+    async def api_promote_site(site_id: str, request: Request) -> JSONResponse:
+        try:
+            body = await request.json()
+        except Exception:
+            body = {}
+        status, content = service.twins.promote_site(site_id, body if isinstance(body, dict) else {})
+        return JSONResponse(status_code=status, content=content)
+
+    @app.get("/api/twins")
+    def api_list_twins() -> JSONResponse:
+        status, content = service.twins.list_twins()
+        return JSONResponse(status_code=status, content=content)
+
+    @app.get("/api/twins/{thing_id:path}/telemetry")
+    def api_twin_telemetry(thing_id: str) -> JSONResponse:
+        status, content = service.twins.get_twin_telemetry(thing_id)
+        return JSONResponse(status_code=status, content=content)
+
+    @app.post("/api/twins/{thing_id:path}/scenario")
+    async def api_twin_scenario(thing_id: str, request: Request) -> JSONResponse:
+        try:
+            body = await request.json()
+        except Exception:
+            body = {}
+        status, content = service.twins.set_twin_scenario(
+            thing_id, body if isinstance(body, dict) else {}
+        )
+        return JSONResponse(status_code=status, content=content)
+
     @app.get("/api/tiles/{tile_path:path}")
     async def api_tiles_proxy(tile_path: str, request: Request) -> Response:
         if not service.martin_url:

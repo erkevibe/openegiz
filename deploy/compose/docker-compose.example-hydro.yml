@@ -1,0 +1,128 @@
+# OpenEgiz Hydro Reference Example: overlay on core OpenEgiz + Geospatial Capability Overlay.
+# Started by `make example-hydro` from the repository root.
+#
+# Dev Profile:
+#   docker compose -f deploy/compose/docker-compose.yml \
+#     -f deploy/compose/docker-compose.geo.yml \
+#     -f deploy/compose/docker-compose.example-hydro.yml up -d --build
+#
+# Production Profile (zero host ports on PostGIS, Martin, and Hydro services):
+#   docker compose -f deploy/compose/docker-compose.yml \
+#     -f deploy/compose/docker-compose.prod.yml \
+#     -f deploy/compose/docker-compose.geo.yml \
+#     -f deploy/compose/docker-compose.geo.prod.yml \
+#     -f deploy/compose/docker-compose.example-hydro.yml \
+#     -f deploy/compose/docker-compose.example-hydro.prod.yml up -d --build
+
+services:
+  hydro-loader:
+    image: ${HYDRO_PORTAL_IMAGE:-ghcr.io/openegiz-io/hydro-portal:dev}
+    build:
+      context: ../..
+      dockerfile: examples/hydro/portal/Dockerfile
+    restart: "no"
+    command:
+      - python
+      - -c
+      - >-
+        import os; from pathlib import Path;
+        from examples.hydro.pipeline.build import build_catalog_from_fixture;
+        from examples.hydro.portal.loader import load_sqlite_to_postgis;
+        p = Path(os.environ.get("HYDRO_CATALOG_SQLITE", "/app/examples/hydro/data/catalog.sqlite"));
+        if not p.is_file():
+          p = Path("/tmp/hydro_fixture_catalog.sqlite");
+          build_catalog_from_fixture(Path("/app/examples/hydro/fixtures/kazakhstan_fixture.json"), p);
+        print(load_sqlite_to_postgis(p, os.environ["POSTGIS_DSN"]))
+    environment:
+      POSTGIS_DSN: postgres://${POSTGIS_USER:-openegiz_geo}:${POSTGIS_PASSWORD:?run make up to generate .env}@postgis:5432/${POSTGIS_DB:-openegiz_geo}
+      HYDRO_CATALOG_SQLITE: /app/examples/hydro/data/catalog.sqlite
+    volumes:
+      - ../../examples/hydro/data:/app/examples/hydro/data:ro
+    depends_on:
+      postgis:
+        condition: service_healthy
+
+  # Same image as hydro-loader, which builds it (single-build rule).
+  hydro-portal:
+    image: ${HYDRO_PORTAL_IMAGE:-ghcr.io/openegiz-io/hydro-portal:dev}
+    pull_policy: never
+    restart: unless-stopped
+    mem_limit: 256m
+    environment:
+      POSTGIS_DSN: postgres://${POSTGIS_USER:-openegiz_geo}:${POSTGIS_PASSWORD:?run make up to generate .env}@postgis:5432/${POSTGIS_DB:-openegiz_geo}
+      MARTIN_URL: http://martin:3000
+      DITTO_URL: http://ditto-nginx:80
+      DITTO_USER: ditto
+      DITTO_PASSWORD: ${DITTO_PASSWORD}
+      TIMESCALEDB_DSN: postgres://openegiz_reader:${TELEMETRY_READER_PASSWORD:?run make up to generate .env}@timescaledb:5432/openegiz
+      GRAFANA_PUBLIC_URL: ${HYDRO_GRAFANA_URL:-http://localhost:3000}
+    ports:
+      - "${OPENEGIZ_BIND:-127.0.0.1}:${HYDRO_PORTAL_PORT:-8088}:8088"
+    depends_on:
+      postgis:
+        condition: service_healthy
+      martin:
+        condition: service_healthy
+      timescaledb:
+        condition: service_healthy
+      hydro-loader:
+        condition: service_completed_successfully
+      init:
+        condition: service_completed_successfully
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8088/health', timeout=3)",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 15s
+
+  hydro-seed:
+    image: ${HYDRO_TWIN_IMAGE:-ghcr.io/openegiz-io/hydro-twin:dev}
+    build:
+      context: ../..
+      dockerfile: examples/hydro/twin/Dockerfile
+    restart: "no"
+    command: ["python", "-m", "examples.hydro.twin.seed"]
+    environment:
+      POSTGIS_DSN: postgres://${POSTGIS_USER:-openegiz_geo}:${POSTGIS_PASSWORD:?run make up to generate .env}@postgis:5432/${POSTGIS_DB:-openegiz_geo}
+      DITTO_URL: http://ditto-nginx:80
+      DITTO_USER: ditto
+      DITTO_PASSWORD: ${DITTO_PASSWORD}
+    depends_on:
+      init:
+        condition: service_completed_successfully
+      hydro-loader:
+        condition: service_completed_successfully
+
+  # Same image as hydro-seed, which builds it (single-build rule).
+  hydro-simulator:
+    image: ${HYDRO_TWIN_IMAGE:-ghcr.io/openegiz-io/hydro-twin:dev}
+    pull_policy: never
+    restart: unless-stopped
+    mem_limit: 128m
+    environment:
+      MQTT_HOST: mosquitto
+      MQTT_PORT: "1883"
+      MQTT_USERNAME: ${MQTT_USERNAME:-}
+      MQTT_PASSWORD: ${MQTT_PASSWORD:-}
+      DITTO_URL: http://ditto-nginx:80
+      DITTO_USER: ditto
+      DITTO_PASSWORD: ${DITTO_PASSWORD}
+      HYDRO_SIM_INTERVAL_SEC: ${HYDRO_SIM_INTERVAL_SEC:-2}
+      HYDRO_SIM_DAYS_PER_SEC: ${HYDRO_SIM_DAYS_PER_SEC:-1}
+      HYDRO_SIM_DISCOVERY_INTERVAL_SEC: ${HYDRO_SIM_DISCOVERY_INTERVAL_SEC:-5}
+    depends_on:
+      hydro-seed:
+        condition: service_completed_successfully
+      mosquitto:
+        condition: service_healthy
+
+  grafana:
+    volumes:
+      - ../../examples/hydro/grafana/example-hydro.json:/var/lib/grafana/example-dashboards/example-hydro.json:ro
