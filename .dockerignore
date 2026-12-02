@@ -34,3 +34,9 @@ plugins/gltf-panel/.eslintcache
 !examples/mine/**
 !examples/opcua/
 !examples/opcua/**
+!examples/hydro/
+!examples/hydro/**
+examples/hydro/data
+examples/hydro/data/**
+examples/hydro/**/__pycache__
+examples/hydro/**/__pycache__/**
