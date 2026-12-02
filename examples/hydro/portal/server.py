@@ -32,9 +32,14 @@ def create_stdlib_server(
     repo: HydroRepository,
     martin_url: str | None = None,
     static_dir: Path = STATIC_DIR,
+    twin_controller: object | None = None,
 ) -> ThreadingHTTPServer:
     """Create a stdlib ThreadingHTTPServer serving the Hydro Portal API, Martin proxy, and UI."""
-    service = HydroPortalService(repo=repo, martin_url=martin_url)
+    service = HydroPortalService(
+        repo=repo,
+        martin_url=martin_url,
+        twin_controller=twin_controller,  # type: ignore[arg-type]
+    )
 
     class HydroRequestHandler(BaseHTTPRequestHandler):
         def _send_json(self, status: int, payload: dict) -> None:
@@ -114,18 +119,20 @@ def create_stdlib_server(
 
         def do_POST(self) -> None:  # noqa: N802
             parsed = urllib.parse.urlsplit(self.path)
-            path = parsed.path
-            length = int(self.headers.get("Content-Length") or 0)
+            length = int(self.headers.get("Content-Length") or "0")
             raw_body = self.rfile.read(length) if length > 0 else b""
-            try:
-                body = json.loads(raw_body.decode("utf-8")) if raw_body else {}
-            except (UnicodeDecodeError, json.JSONDecodeError):
-                body = {}
-            api_resp = service.dispatch_api_post(path, body)
+            payload = {}
+            if raw_body.strip():
+                try:
+                    payload = json.loads(raw_body.decode("utf-8"))
+                except json.JSONDecodeError:
+                    self._send_json(400, {"error": "Invalid JSON body"})
+                    return
+            api_resp = service.dispatch_api_post(parsed.path, payload)
             if api_resp is not None:
                 self._send_json(api_resp.status, api_resp.body)
                 return
-            self._send_json(404, {"error": f"POST route '{path}' not found"})
+            self._send_json(404, {"error": "Not found"})
 
         def log_message(self, format: str, *args: object) -> None:  # noqa: A002
             return

@@ -38,6 +38,8 @@ GATEWAY_FILE = os.path.join(COMPOSE_DIR, "docker-compose.gateway.yml")
 GEO_FILE = os.path.join(COMPOSE_DIR, "docker-compose.geo.yml")
 GEO_PROD_FILE = os.path.join(COMPOSE_DIR, "docker-compose.geo.prod.yml")
 GEO_RELEASE_FILE = os.path.join(COMPOSE_DIR, "docker-compose.geo.release.yml")
+HYDRO_FILE = os.path.join(COMPOSE_DIR, "docker-compose.example-hydro.yml")
+HYDRO_PROD_FILE = os.path.join(COMPOSE_DIR, "docker-compose.example-hydro.prod.yml")
 MINE_FILE = os.path.join(ROOT, "examples", "mine", "compose.yml")
 OPCUA_FILE = os.path.join(ROOT, "examples", "opcua", "compose.yml")
 OIDC_FILE = os.path.join(COMPOSE_DIR, "docker-compose.oidc.yml")
@@ -366,6 +368,59 @@ def check_prod_geo_overlay() -> None:
         assert not ports, f"Production+Geo {name} must not publish host ports, got: {ports}"
 
 
+def check_dev_example_hydro() -> None:
+    cfg = compose_config([BASE_FILE, GEO_FILE, HYDRO_FILE])
+    services = cfg["services"]
+
+    for name in ("hydro-loader", "hydro-portal", "hydro-seed", "hydro-simulator"):
+        assert name in services, f"Example Hydro overlay must define {name}"
+
+    # Single-build rule: loader builds hydro-portal image, seed builds hydro-twin image
+    assert services["hydro-loader"].get("build"), "hydro-loader must build hydro-portal image"
+    assert "build" not in services["hydro-portal"], "hydro-portal must reuse hydro-loader image (single-build rule)"
+    assert services["hydro-portal"].get("pull_policy") == "never", "hydro-portal must set pull_policy: never"
+    assert services["hydro-seed"].get("build"), "hydro-seed must build hydro-twin image"
+    assert "build" not in services["hydro-simulator"], "hydro-simulator must reuse hydro-seed image (single-build rule)"
+    assert services["hydro-simulator"].get("pull_policy") == "never", "hydro-simulator must set pull_policy: never"
+
+    portal_ports = services["hydro-portal"].get("ports") or []
+    assert any(
+        int(p["published"]) == 8088 and int(p["target"]) == 8088 and p.get("host_ip") == "127.0.0.1"
+        for p in portal_ports
+    ), f"Dev Example Hydro hydro-portal must bind 127.0.0.1:8088->8088, got: {portal_ports}"
+    assert services["hydro-portal"].get("healthcheck"), "hydro-portal must define a healthcheck"
+
+    mounts = {v.get("target"): v.get("source", "") for v in (services["grafana"].get("volumes") or []) if isinstance(v, dict)}
+    assert "/var/lib/grafana/example-dashboards/example-hydro.json" in mounts, (
+        f"Example Hydro must mount example-hydro.json into Grafana, got: {mounts}"
+    )
+
+
+def check_prod_example_hydro() -> None:
+    cfg = compose_config([BASE_FILE, PROD_FILE, GEO_FILE, GEO_PROD_FILE, HYDRO_FILE, HYDRO_PROD_FILE])
+    services = cfg["services"]
+
+    for name in (
+        *PROD_INTERNAL_ONLY_SERVICES,
+        "postgis",
+        "martin",
+        "hydro-loader",
+        "hydro-portal",
+        "hydro-seed",
+        "hydro-simulator",
+    ):
+        ports = services[name].get("ports") or []
+        assert not ports, f"Production+Hydro {name} must not publish host ports, got: {ports}"
+
+    sim_env = service_env(services["hydro-simulator"])
+    assert sim_env.get("MQTT_USERNAME") == "openegiz", "hydro-simulator must receive MQTT_USERNAME in prod"
+    assert sim_env.get("MQTT_PASSWORD") == "test-mqtt-password", "hydro-simulator must receive MQTT_PASSWORD in prod"
+    portal_env = service_env(services["hydro-portal"])
+    assert portal_env.get("GRAFANA_PUBLIC_URL", "").startswith("https://"), (
+        f"Production hydro-portal GRAFANA_PUBLIC_URL must use https://, got: {portal_env.get('GRAFANA_PUBLIC_URL')}"
+    )
+
+
 def check_release_images() -> None:
     for overlays in ([], [PROD_FILE, MQTTS_FILE, MINE_FILE]):
         services = compose_config(
@@ -405,6 +460,8 @@ def main() -> int:
         ("production + opcua gateway overlay", check_prod_with_opcua_gateway),
         ("dev + geospatial capability overlay", check_dev_geo_overlay),
         ("production + geospatial capability overlay", check_prod_geo_overlay),
+        ("dev + example-hydro overlay", check_dev_example_hydro),
+        ("production + example-hydro overlay", check_prod_example_hydro),
         ("per-user OIDC + external issuer", check_oidc_external_issuer),
         ("per-user OIDC + Reference IdP", check_oidc_reference_idp),
         ("release images (dev and production)", check_release_images),

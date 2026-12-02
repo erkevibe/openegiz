@@ -1,0 +1,424 @@
+{
+  "uid": "openegiz-example-hydro",
+  "title": "Example Hydro",
+  "tags": [
+    "openegiz",
+    "example",
+    "hydro",
+    "kazakhstan"
+  ],
+  "timezone": "browser",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "5s",
+  "time": {
+    "from": "now-15m",
+    "to": "now"
+  },
+  "description": "OpenEgiz Hydro Reference Example for Kazakhstan: live seasonal hydropower Telemetry (power_mw, discharge_m3s, net_head_m, energy_mwh, eco_flow_ok, scenario_mode, swot_wse_m) streamed from examples/hydro/twin/simulator.py via Mosquitto MQTT -> Eclipse Ditto -> Telegraf -> TimescaleDB.",
+  "links": [
+    {
+      "title": "Open Hydro 3D Atlas Portal",
+      "type": "link",
+      "url": "http://localhost:8088",
+      "targetBlank": true,
+      "icon": "external link",
+      "tooltip": "Open the OpenEgiz Hydro 3D Atlas, CAD River Profile & Promote-to-Twin Portal"
+    },
+    {
+      "title": "OpenEgiz Twins Explorer",
+      "type": "link",
+      "url": "/a/openegiz-app/twins",
+      "targetBlank": false,
+      "icon": "apps",
+      "tooltip": "Inspect Hydro Twins in OpenEgiz App"
+    }
+  ],
+  "templating": {
+    "list": [
+      {
+        "name": "thing_id",
+        "label": "Hydro Twin",
+        "type": "query",
+        "datasource": {
+          "type": "grafana-postgresql-datasource",
+          "uid": "openegiz-telemetry"
+        },
+        "query": "SELECT DISTINCT thing_id FROM telemetry_latest WHERE thing_id LIKE 'org.openegiz.hydro:%' ORDER BY thing_id",
+        "refresh": 2,
+        "multi": true,
+        "includeAll": true,
+        "allValue": "",
+        "current": {
+          "selected": true,
+          "text": [
+            "All"
+          ],
+          "value": [
+            "$__all"
+          ]
+        }
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 1,
+      "type": "stat",
+      "title": "Active Hydro Twins",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "openegiz-telemetry"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 6,
+        "h": 4
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "decimals": 0,
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#184E77"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "openegiz-telemetry"
+          },
+          "editorMode": "code",
+          "rawQuery": true,
+          "format": "table",
+          "rawSql": "SELECT COUNT(DISTINCT thing_id) AS \"active_twins\" FROM telemetry_latest WHERE thing_id LIKE 'org.openegiz.hydro:%' AND feature = 'power_mw'"
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "type": "stat",
+      "title": "Fleet Live Power (MW)",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "openegiz-telemetry"
+      },
+      "gridPos": {
+        "x": 6,
+        "y": 0,
+        "w": 6,
+        "h": 4
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "megawatt",
+          "decimals": 2,
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#C84B31"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "area",
+        "textMode": "value"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "openegiz-telemetry"
+          },
+          "editorMode": "code",
+          "rawQuery": true,
+          "format": "table",
+          "rawSql": "SELECT COALESCE(SUM(value_num), 0) AS \"fleet_power_mw\" FROM telemetry_latest WHERE thing_id LIKE 'org.openegiz.hydro:%' AND feature = 'power_mw'"
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "type": "stat",
+      "title": "Environmental Flow Compliance (%)",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "openegiz-telemetry"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 0,
+        "w": 6,
+        "h": 4
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "decimals": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "#C84B31",
+                "value": null
+              },
+              {
+                "color": "#9A6B2F",
+                "value": 60
+              },
+              {
+                "color": "#1F7A6E",
+                "value": 95
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "openegiz-telemetry"
+          },
+          "editorMode": "code",
+          "rawQuery": true,
+          "format": "table",
+          "rawSql": "SELECT CASE WHEN COUNT(*) = 0 THEN 0 ELSE ROUND(100.0 * SUM(CASE WHEN value_bool THEN 1 ELSE 0 END) / COUNT(*), 1) END AS \"eco_flow_pct\" FROM telemetry_latest WHERE thing_id LIKE 'org.openegiz.hydro:%' AND feature = 'eco_flow_ok'"
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "type": "stat",
+      "title": "Active Hydrological Scenarios",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "openegiz-telemetry"
+      },
+      "gridPos": {
+        "x": 18,
+        "y": 0,
+        "w": 6,
+        "h": 4
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#2A6F97"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "openegiz-telemetry"
+          },
+          "editorMode": "code",
+          "rawQuery": true,
+          "format": "table",
+          "rawSql": "SELECT COALESCE(STRING_AGG(DISTINCT value_str, ', ' ORDER BY value_str), 'normal') AS \"scenario_mode\" FROM telemetry_latest WHERE thing_id LIKE 'org.openegiz.hydro:%' AND feature = 'scenario_mode'"
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "type": "timeseries",
+      "title": "Live Power Generation by Twin (MW)",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "openegiz-telemetry"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 4,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "megawatt",
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 12
+          }
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "openegiz-telemetry"
+          },
+          "editorMode": "code",
+          "rawQuery": true,
+          "format": "time_series",
+          "rawSql": "SELECT time, value_num AS \"value\", replace(thing_id, 'org.openegiz.hydro:', '') AS metric FROM telemetry WHERE thing_id LIKE 'org.openegiz.hydro:%' AND feature = 'power_mw' AND $__timeFilter(time) ORDER BY time"
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "type": "timeseries",
+      "title": "Seasonal River Discharge by Twin (m3/s)",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "openegiz-telemetry"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 4,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "m3/s",
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 10
+          }
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "openegiz-telemetry"
+          },
+          "editorMode": "code",
+          "rawQuery": true,
+          "format": "time_series",
+          "rawSql": "SELECT time, value_num AS \"value\", replace(thing_id, 'org.openegiz.hydro:', '') AS metric FROM telemetry WHERE thing_id LIKE 'org.openegiz.hydro:%' AND feature = 'discharge_m3s' AND $__timeFilter(time) ORDER BY time"
+        }
+      ]
+    },
+    {
+      "id": 7,
+      "type": "timeseries",
+      "title": "SWOT Water Surface Elevation (m a.s.l.)",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "openegiz-telemetry"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 12,
+        "w": 12,
+        "h": 7
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "lengthm",
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 8
+          }
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "openegiz-telemetry"
+          },
+          "editorMode": "code",
+          "rawQuery": true,
+          "format": "time_series",
+          "rawSql": "SELECT time, value_num AS \"value\", replace(thing_id, 'org.openegiz.hydro:', '') AS metric FROM telemetry WHERE thing_id LIKE 'org.openegiz.hydro:%' AND feature = 'swot_wse_m' AND $__timeFilter(time) ORDER BY time"
+        }
+      ]
+    },
+    {
+      "id": 8,
+      "type": "table",
+      "title": "Live Hydro Twin Fleet (telemetry_latest)",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "openegiz-telemetry"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 12,
+        "w": 12,
+        "h": 7
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "openegiz-telemetry"
+          },
+          "editorMode": "code",
+          "rawQuery": true,
+          "format": "table",
+          "rawSql": "SELECT thing_id, MAX(CASE WHEN feature = 'power_mw' THEN value_num END) AS power_mw, MAX(CASE WHEN feature = 'discharge_m3s' THEN value_num END) AS discharge_m3s, MAX(CASE WHEN feature = 'net_head_m' THEN value_num END) AS net_head_m, MAX(CASE WHEN feature = 'energy_mwh' THEN value_num END) AS energy_mwh, BOOL_AND(CASE WHEN feature = 'eco_flow_ok' THEN value_bool ELSE true END) AS eco_flow_ok, MAX(CASE WHEN feature = 'scenario_mode' THEN value_str END) AS scenario_mode, MAX(CASE WHEN feature = 'swot_wse_m' THEN value_num END) AS swot_wse_m, MAX(time) AS last_update FROM telemetry_latest WHERE thing_id LIKE 'org.openegiz.hydro:%' GROUP BY thing_id ORDER BY power_mw DESC NULLS LAST"
+        }
+      ]
+    }
+  ]
+}
