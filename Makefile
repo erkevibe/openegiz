@@ -1,4 +1,4 @@
-.PHONY: up up-prod down ps logs smoke e2e-ui test-extended-api clean example-mine example-mine-stop example-opcua example-opcua-stop verify-opcua-gateway install upgrade uninstall status endpoints upload-build generate-data copy-build unity-demo check-secrets helm-smoke lint
+.PHONY: up up-prod down ps logs smoke e2e-ui test-extended-api clean example-mine example-mine-stop example-opcua example-opcua-stop verify-opcua-gateway hydro-data install upgrade uninstall status endpoints upload-build generate-data copy-build unity-demo check-secrets helm-smoke lint
 
 # ---------------------------------------------------------------------------
 # Docker Compose deployment (local development, production, and CI): deploy/compose/
@@ -109,6 +109,11 @@ example-opcua-stop:
 verify-opcua-gateway:
 	@bash scripts/verify-opcua-gateway.sh
 
+## Download Zenodo BOKU/Hydro4U + HP:CA datasets (SHA-256 verified), build
+## Kazakhstan SQLite catalog across all 3 Optimization Profiles, and verify invariants
+hydro-data:
+	python3 -m examples.hydro.pipeline.build --verify
+
 ## Stop the platform and DELETE all its data and credentials
 clean:
 	docker compose -p $${COMPOSE_PROJECT_NAME:-openegiz} down -v --remove-orphans
@@ -216,6 +221,7 @@ lint:
 	python3 scripts/test-compose-prod-cli.py
 	python3 -m unittest discover -s sdk/python/tests -v
 	python3 -m unittest scripts/test_migrate_influx_history.py
+	python3 -m unittest discover -s examples/hydro/tests -v
 	@# Every compose image must be pinned to an exact x.y.z version (no
 	@# :latest, no floating major.minor tags).
 	@bash scripts/compose-pinned-images.sh deploy/compose/docker-compose.yml

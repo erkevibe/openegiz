@@ -46,3 +46,7 @@ build/WebGL Build.loader.js
 build/WebGL Build.framework.js
 build/WebGL Build.data
 build/WebGL Build.wasm
+
+# OpenEgiz Hydro: raw Zenodo datasets (98 MB) and generated full Kazakhstan catalog
+examples/hydro/data/
+deploy/compose/.example-hydro
