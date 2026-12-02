@@ -26,6 +26,7 @@ const state = {
     max_head_m: '',
     max_lcoe: '',
     risk_class: '',
+    swot_visibility: '',
     strict_only: false,
   },
   backbones: [],
@@ -238,6 +239,7 @@ async function bootstrap() {
   bindInput('filter-max-head', 'max_head_m');
   bindInput('filter-max-lcoe', 'max_lcoe');
   bindInput('filter-risk', 'risk_class');
+  bindInput('filter-swot-visibility', 'swot_visibility');
   bindInput('filter-strict', 'strict_only', true);
 
   document.getElementById('toggle-existing')?.addEventListener('change', (e) => {
@@ -260,6 +262,7 @@ async function bootstrap() {
     state.filters.max_head_m = '';
     state.filters.max_lcoe = '';
     state.filters.risk_class = '';
+    state.filters.swot_visibility = '';
     state.filters.strict_only = false;
     document.getElementById('filter-basin').value = '';
     document.getElementById('filter-min-power').value = '';
@@ -267,6 +270,7 @@ async function bootstrap() {
     document.getElementById('filter-max-head').value = '';
     document.getElementById('filter-max-lcoe').value = '';
     document.getElementById('filter-risk').value = '';
+    document.getElementById('filter-swot-visibility').value = '';
     document.getElementById('filter-strict').checked = false;
     refreshFilteredData();
   });

@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>OpenEgiz Hydro — Vertical Water</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 22 22'%3E%3Crect x='1' y='1' width='20' height='20' fill='%23f4f6f7' stroke='%23184E77' stroke-width='1.5'/%3E%3Cpath d='M4 6H10V11H15V16H18' fill='none' stroke='%23C84B31' stroke-width='2'/%3E%3Cpath d='M4 17C7 14 11 13 18 17' fill='none' stroke='%23184E77' stroke-width='1.6'/%3E%3C/svg%3E" />
-  <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" crossorigin="anonymous" />
+  <link rel="stylesheet" href="/vendor/maplibre-gl.css" />
   <link rel="stylesheet" href="/styles.css" />
 </head>
 <body>
@@ -126,6 +126,15 @@
               <option value="low" data-i18n="filter.risk_low">Low Risk</option>
               <option value="medium" data-i18n="filter.risk_medium">Medium Risk</option>
               <option value="high" data-i18n="filter.risk_high">High Risk</option>
+            </select>
+          </label>
+
+          <label class="field-group">
+            <span class="field-label" data-i18n="filter.swot_visibility">SWOT Visibility</span>
+            <select id="filter-swot-visibility" class="survey-select">
+              <option value="" data-i18n="filter.swot_all">All Sites</option>
+              <option value="observed" data-i18n="filter.swot_observed">NASA SWOT Observed</option>
+              <option value="blind_zone" data-i18n="filter.swot_blind_zone">SWOT Blind Zone</option>
             </select>
           </label>
 
@@ -278,8 +287,8 @@
     </section>
   </div>
 
-  <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js" crossorigin="anonymous"></script>
-  <script src="https://unpkg.com/three@0.149.0/build/three.min.js" crossorigin="anonymous"></script>
+  <script src="/vendor/maplibre-gl.js"></script>
+  <script src="/vendor/three.min.js"></script>
   <script type="module" src="/js/app.js"></script>
   <script type="module" src="/js/passport_engineering.js"></script>
   <script type="module" src="/js/twin.js"></script>

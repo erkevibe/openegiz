@@ -24,12 +24,21 @@ async function apiJson(url, opts = {}) {
   return data;
 }
 
+function esc(text) {
+  return String(text ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
 function fmtNum(reading, digits = 2) {
   if (!reading || reading.value === null || reading.value === undefined) {
     return t('status.missing');
   }
   const num = Number(reading.value);
-  if (Number.isNaN(num)) return String(reading.value);
+  if (Number.isNaN(num)) return esc(reading.value);
   return num.toLocaleString('en-US', {
     minimumFractionDigits: digits,
     maximumFractionDigits: digits,
@@ -132,7 +141,7 @@ async function renderPassportTwinTab(container, passport) {
     <div class="twin-card">
       <div class="twin-status-row">
         <span class="twin-pill ok">${t('twin.status_live')}</span>
-        <code class="twin-id-code">${thingId}</code>
+        <code class="twin-id-code">${esc(thingId)}</code>
       </div>
       <div class="twin-loading">${t('twin.loading_telemetry')}</div>
     </div>
@@ -162,7 +171,7 @@ async function renderPassportTwinTab(container, passport) {
     <div class="twin-card">
       <div class="twin-status-row">
         <span class="twin-pill ok">${t('twin.status_live')}</span>
-        <code class="twin-id-code">${thingId}</code>
+        <code class="twin-id-code">${esc(thingId)}</code>
       </div>
 
       <div class="passport-section">
@@ -176,12 +185,12 @@ async function renderPassportTwinTab(container, passport) {
           <div class="passport-section-title">${t('twin.telemetry_title')}</div>
           <button type="button" class="text-btn" id="btn-twin-refresh">${t('twin.refresh_btn')}</button>
         </div>
-        ${loadError ? `<div class="twin-feedback error">${loadError}</div>` : renderTelemetryGrid(data?.telemetry)}
+        ${loadError ? `<div class="twin-feedback error">${esc(loadError)}</div>` : renderTelemetryGrid(data?.telemetry)}
       </div>
 
       <div class="twin-links">
-        ${links.grafana_dashboard ? `<a class="action-btn primary" href="${links.grafana_dashboard}" target="_blank" rel="noopener">${t('twin.open_grafana')}</a>` : ''}
-        ${links.openegiz_twin ? `<a class="action-btn" href="${links.openegiz_twin}" target="_blank" rel="noopener">${t('twin.open_app')}</a>` : ''}
+        ${links.grafana_dashboard ? `<a class="action-btn primary" href="${esc(links.grafana_dashboard)}" target="_blank" rel="noopener">${t('twin.open_grafana')}</a>` : ''}
+        ${links.openegiz_twin ? `<a class="action-btn" href="${esc(links.openegiz_twin)}" target="_blank" rel="noopener">${t('twin.open_app')}</a>` : ''}
       </div>
     </div>
   `;
@@ -201,6 +210,15 @@ async function renderPassportTwinTab(container, passport) {
           method: 'POST',
           body: JSON.stringify({ scenario_mode: nextMode }),
         });
+        window.dispatchEvent(
+          new CustomEvent('hydro:scenario-changed', {
+            detail: {
+              scenario: nextMode,
+              siteId: passport.site_id || passport.feature_id || null,
+              thingId,
+            },
+          })
+        );
         await renderPassportTwinTab(container, passport);
       } catch (err) {
         feedback.textContent = err.message;
@@ -233,7 +251,7 @@ async function renderTwinsWorkspace(container) {
   try {
     payload = await apiJson('/api/twins');
   } catch (err) {
-    container.innerHTML = `<div class="ext-card"><div class="twin-feedback error">${err.message}</div></div>`;
+    container.innerHTML = `<div class="ext-card"><div class="twin-feedback error">${esc(err.message)}</div></div>`;
     return;
   }
 
@@ -255,22 +273,22 @@ async function renderTwinsWorkspace(container) {
           return `
             <tr>
               <td>
-                <div class="twin-row-name">${tw.name || tw.thing_id}</div>
-                <code class="twin-id-code">${tw.thing_id}</code>
+                <div class="twin-row-name">${esc(tw.name || tw.thing_id)}</div>
+                <code class="twin-id-code">${esc(tw.thing_id)}</code>
               </td>
-              <td>${kindText}</td>
-              <td>${basinText}</td>
+              <td>${esc(kindText)}</td>
+              <td>${esc(basinText)}</td>
               <td class="num">${fmtNum(tel.power_mw, 2)} ${t('unit.mw')}</td>
               <td class="num">${fmtNum(tel.discharge_m3s, 2)} ${t('unit.m3s')}</td>
               <td>${ecoFlowHtml(tel.eco_flow_ok)}</td>
               <td>
-                <select class="survey-select twin-inline-scenario" data-thing-id="${tw.thing_id}">
+                <select class="survey-select twin-inline-scenario" data-thing-id="${esc(tw.thing_id)}" data-catalog-id="${esc(tw.catalog_id || '')}">
                   ${options}
                 </select>
               </td>
               <td class="twin-row-links">
-                ${tw.links?.grafana_dashboard ? `<a class="text-btn" href="${tw.links.grafana_dashboard}" target="_blank" rel="noopener">${t('twin.grafana_short')}</a>` : ''}
-                ${tw.links?.openegiz_twin ? `<a class="text-btn" href="${tw.links.openegiz_twin}" target="_blank" rel="noopener">${t('twin.app_short')}</a>` : ''}
+                ${tw.links?.grafana_dashboard ? `<a class="text-btn" href="${esc(tw.links.grafana_dashboard)}" target="_blank" rel="noopener">${t('twin.grafana_short')}</a>` : ''}
+                ${tw.links?.openegiz_twin ? `<a class="text-btn" href="${esc(tw.links.openegiz_twin)}" target="_blank" rel="noopener">${t('twin.app_short')}</a>` : ''}
               </td>
             </tr>
           `;
@@ -286,8 +304,8 @@ async function renderTwinsWorkspace(container) {
           <p class="twin-desc">${t('twin.workspace_subtitle')}</p>
         </div>
         <div class="twin-workspace-actions">
-          ${globalLinks.grafana_dashboard ? `<a class="action-btn primary" href="${globalLinks.grafana_dashboard}" target="_blank" rel="noopener">${t('twin.open_grafana')}</a>` : ''}
-          ${globalLinks.openegiz_twins_list ? `<a class="action-btn" href="${globalLinks.openegiz_twins_list}" target="_blank" rel="noopener">${t('twin.open_app')}</a>` : ''}
+          ${globalLinks.grafana_dashboard ? `<a class="action-btn primary" href="${esc(globalLinks.grafana_dashboard)}" target="_blank" rel="noopener">${t('twin.open_grafana')}</a>` : ''}
+          ${globalLinks.openegiz_twins_list ? `<a class="action-btn" href="${esc(globalLinks.openegiz_twins_list)}" target="_blank" rel="noopener">${t('twin.open_app')}</a>` : ''}
           <button type="button" class="action-btn" id="btn-twins-ws-refresh">${t('twin.refresh_btn')}</button>
         </div>
       </div>
@@ -319,12 +337,22 @@ async function renderTwinsWorkspace(container) {
   container.querySelectorAll('.twin-inline-scenario').forEach((sel) => {
     sel.addEventListener('change', async () => {
       const tid = sel.dataset.thingId;
+      const nextMode = sel.value;
       sel.disabled = true;
       try {
         await apiJson(`/api/twins/${encodeURIComponent(tid)}/scenario`, {
           method: 'POST',
-          body: JSON.stringify({ scenario_mode: sel.value }),
+          body: JSON.stringify({ scenario_mode: nextMode }),
         });
+        window.dispatchEvent(
+          new CustomEvent('hydro:scenario-changed', {
+            detail: {
+              scenario: nextMode,
+              siteId: sel.dataset.catalogId || null,
+              thingId: tid,
+            },
+          })
+        );
       } finally {
         sel.disabled = false;
       }

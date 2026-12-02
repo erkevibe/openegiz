@@ -86,11 +86,38 @@ class HydroAssetSpec:
 
     def is_glacial_regime(self) -> bool:
         """Glacial mountain rivers peak in summer (Jul-Aug); snowmelt steppe rivers peak in spring."""
-        if int(self.glacier_presence or 0) > 0:
-            return True
-        if self.basin_code in ("ili_balkhash", "chu_talas", "syr_darya") and self.net_head_m >= 80.0:
-            return True
-        return False
+        return int(self.glacier_presence or 0) > 0
+
+
+def derive_twin_hydro_attributes(record: dict[str, Any]) -> tuple[int, bool, float | None]:
+    """Derive (glacier_presence, swot_visible, swot_baseline_wse_m) from real catalog/SWOT attributes.
+
+    Never guesses from basin_code:
+    - `glacier_presence` comes from BOKU `river_segments` (`MAX(glacier_presence)` on the site's
+      catalog passport) or, for HP:CA Existing Plants without segment rows, from validation typology
+      (`mountain_diversion`) or high hydraulic head (>= 150 m).
+    - `swot_visible` and `swot_baseline_wse_m` come from `swot_site_audit` and `swot_reaches`.
+    """
+    if record.get("glacier_presence") is not None:
+        glacier_presence = 1 if int(record["glacier_presence"]) > 0 else 0
+    elif record.get("kind") == "existing_plant":
+        val = record.get("validation") or {}
+        head = float(record.get("hydraulic_head_m") or 0.0)
+        glacier_presence = 1 if (val.get("typology") == "mountain_diversion" or head >= 150.0) else 0
+    else:
+        glacier_presence = 0
+
+    swot = record.get("swot") or {}
+    swot_visible = bool(swot) and not bool(swot.get("blind_zone", True))
+    swot_baseline_wse_m: float | None = None
+    if swot_visible:
+        reach = swot.get("reach") or {}
+        if reach.get("mean_wse_m") is not None:
+            swot_baseline_wse_m = round(float(reach["mean_wse_m"]), 3)
+        elif record.get("elevation_powerhouse_m") is not None:
+            swot_baseline_wse_m = round(float(record["elevation_powerhouse_m"]), 3)
+
+    return glacier_presence, swot_visible, swot_baseline_wse_m
 
 
 def _seasonal_shape(day_of_year: float, is_glacial: bool, svi: float) -> float:
