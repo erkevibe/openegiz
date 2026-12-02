@@ -1,0 +1,74 @@
+# OpenEgiz — Geospatial Capability Overlay (ADR-0011).
+#
+# Composes a dedicated multi-arch PostGIS database and a pinned multi-arch
+# Martin MVT vector tile server onto the core OpenEgiz stack without modifying
+# core TimescaleDB (ADR-0009), Eclipse Ditto, Mosquitto, or Telegraf.
+#
+# Dev Profile:
+#   docker compose -f deploy/compose/docker-compose.yml \
+#     -f deploy/compose/docker-compose.geo.yml up -d --build
+#
+# Production Profile (zero host ports for PostGIS and Martin):
+#   docker compose -f deploy/compose/docker-compose.yml \
+#     -f deploy/compose/docker-compose.prod.yml \
+#     -f deploy/compose/docker-compose.geo.yml \
+#     -f deploy/compose/docker-compose.geo.prod.yml up -d --build
+
+services:
+  postgis:
+    image: ${POSTGIS_IMAGE:-ghcr.io/openegiz-io/postgis:dev}
+    build:
+      context: ../../packaging/postgis
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    mem_limit: 512m
+    shm_size: 128m
+    environment:
+      POSTGRES_DB: ${POSTGIS_DB:-openegiz_geo}
+      POSTGRES_USER: ${POSTGIS_USER:-openegiz_geo}
+      # Plain ${VAR} on purpose: matches timescaledb so generic secret scanners
+      # do not flag a "${VAR:?hint}" next to the username; martin validates the
+      # required password below.
+      POSTGRES_PASSWORD: ${POSTGIS_PASSWORD}
+    ports:
+      - "${OPENEGIZ_BIND:-127.0.0.1}:${POSTGIS_PORT:-5433}:5432"
+    volumes:
+      - postgis-data:/var/lib/postgresql/data
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "pg_isready -q -h 127.0.0.1 -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\" && psql -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\" -XAtc \"SELECT PostGIS_Version() IS NOT NULL\" | grep -qx t",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+
+  martin:
+    image: ghcr.io/maplibre/martin:1.4.0
+    restart: unless-stopped
+    mem_limit: 256m
+    command:
+      - "--listen-addresses"
+      - "0.0.0.0:3000"
+      - "--cache-size"
+      - "128"
+      - "--default-srid"
+      - "4326"
+    environment:
+      DATABASE_URL: postgres://${POSTGIS_USER:-openegiz_geo}:${POSTGIS_PASSWORD:?run make up to generate .env}@postgis:5432/${POSTGIS_DB:-openegiz_geo}
+    ports:
+      - "${OPENEGIZ_BIND:-127.0.0.1}:${MARTIN_PORT:-3001}:3000"
+    depends_on:
+      postgis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:3000/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 15s
+
+volumes:
+  postgis-data:

@@ -1,0 +1,7 @@
+# Use the first-party PostGIS image for the checked-out release. Compose builds
+# packaging/postgis/Dockerfile locally when this overlay is omitted.
+
+services:
+  postgis:
+    image: ghcr.io/openegiz-io/postgis:${OPENEGIZ_RELEASE:?set OPENEGIZ_RELEASE to the version without v}
+    build: !reset null

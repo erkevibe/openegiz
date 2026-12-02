@@ -206,7 +206,9 @@ lint:
 	python3 packaging/grafana-plugins/verify_bundle.py
 	@bash scripts/compose-env.sh
 	docker compose -f deploy/compose/docker-compose.yml config -q
+	docker compose -f deploy/compose/docker-compose.yml -f deploy/compose/docker-compose.geo.yml config -q
 	docker compose -f deploy/compose/docker-compose.yml -f deploy/compose/docker-compose.prod.yml config -q
+	docker compose -f deploy/compose/docker-compose.yml -f deploy/compose/docker-compose.prod.yml -f deploy/compose/docker-compose.geo.yml -f deploy/compose/docker-compose.geo.prod.yml config -q
 	docker compose -f deploy/compose/docker-compose.yml -f deploy/compose/docker-compose.prod.yml -f deploy/compose/docker-compose.mqtts.yml config -q
 	docker compose -f deploy/compose/docker-compose.yml -f deploy/compose/docker-compose.prod.yml -f deploy/compose/docker-compose.oidc.yml config -q
 	docker compose -f deploy/compose/docker-compose.yml -f deploy/compose/docker-compose.prod.yml -f deploy/compose/docker-compose.oidc.yml -f deploy/compose/docker-compose.keycloak.yml config -q
@@ -219,6 +221,7 @@ lint:
 	@bash scripts/compose-pinned-images.sh deploy/compose/docker-compose.yml
 	@bash scripts/compose-pinned-images.sh deploy/compose/docker-compose.prod.yml
 	@bash scripts/compose-pinned-images.sh deploy/compose/docker-compose.gateway.yml
+	@bash scripts/compose-pinned-images.sh deploy/compose/docker-compose.geo.yml
 	@bash scripts/compose-pinned-images.sh deploy/compose/docker-compose.keycloak.yml
 	@# Extended API (services/extended-api/): TypeScript must compile and its
 	@# stack-independent unit tests (auth middleware) must pass. Needs node/yarn.

@@ -1,0 +1,12 @@
+# OpenEgiz — Geospatial Capability Overlay Production Profile isolation (ADR-0004, ADR-0011).
+#
+# Layer after deploy/compose/docker-compose.geo.yml in the Production Profile
+# so PostGIS and Martin publish zero host ports and remain strictly internal to
+# the container network.
+
+services:
+  postgis:
+    ports: !reset []
+
+  martin:
+    ports: !reset []

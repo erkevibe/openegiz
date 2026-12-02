@@ -47,6 +47,9 @@ class TestComposeEnv(unittest.TestCase):
                 "TIMESCALEDB_PASSWORD",
                 "TELEMETRY_WRITER_PASSWORD",
                 "TELEMETRY_READER_PASSWORD",
+                "POSTGIS_PORT",
+                "POSTGIS_PASSWORD",
+                "MARTIN_PORT",
                 "MQTT_USERNAME",
                 "MQTT_PASSWORD",
                 "OPENEGIZ_DOMAIN",
@@ -60,6 +63,9 @@ class TestComposeEnv(unittest.TestCase):
                 self.assertIn(key, values, f"missing key {key} in generated .env")
             self.assertEqual(values["MQTT_USERNAME"], "openegiz")
             self.assertGreaterEqual(len(values["MQTT_PASSWORD"]), 24)
+            self.assertEqual(values["POSTGIS_PORT"], "5433")
+            self.assertEqual(values["MARTIN_PORT"], "3001")
+            self.assertGreaterEqual(len(values["POSTGIS_PASSWORD"]), 24)
             self.assertEqual(values["OPENEGIZ_DOMAIN"], "localhost")
             self.assertEqual(values["CADDY_TLS"], "internal")
             self.assertEqual(values["MQTTS_ENABLED"], "false")
@@ -94,6 +100,9 @@ class TestComposeEnv(unittest.TestCase):
             self.assertEqual(values["GRAFANA_ADMIN_PASSWORD"], "existing-grafana-456")
             self.assertEqual(values["MQTT_USERNAME"], "openegiz")
             self.assertGreaterEqual(len(values["MQTT_PASSWORD"]), 24)
+            self.assertEqual(values["POSTGIS_PORT"], "5433")
+            self.assertEqual(values["MARTIN_PORT"], "3001")
+            self.assertGreaterEqual(len(values["POSTGIS_PASSWORD"]), 24)
             self.assertEqual(values["OPENEGIZ_DOMAIN"], "localhost")
             self.assertEqual(values["CADDY_TLS"], "internal")
 

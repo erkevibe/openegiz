@@ -35,6 +35,9 @@ PROD_FILE = os.path.join(COMPOSE_DIR, "docker-compose.prod.yml")
 MQTTS_FILE = os.path.join(COMPOSE_DIR, "docker-compose.mqtts.yml")
 RELEASE_FILE = os.path.join(COMPOSE_DIR, "docker-compose.release.yml")
 GATEWAY_FILE = os.path.join(COMPOSE_DIR, "docker-compose.gateway.yml")
+GEO_FILE = os.path.join(COMPOSE_DIR, "docker-compose.geo.yml")
+GEO_PROD_FILE = os.path.join(COMPOSE_DIR, "docker-compose.geo.prod.yml")
+GEO_RELEASE_FILE = os.path.join(COMPOSE_DIR, "docker-compose.geo.release.yml")
 MINE_FILE = os.path.join(ROOT, "examples", "mine", "compose.yml")
 OPCUA_FILE = os.path.join(ROOT, "examples", "opcua", "compose.yml")
 OIDC_FILE = os.path.join(COMPOSE_DIR, "docker-compose.oidc.yml")
@@ -54,6 +57,11 @@ TEST_ENV = {
     "EXTENDED_API_PORT": "8085",
     "UNITY_PORT": "8090",
     "TIMESCALEDB_PORT": "5432",
+    "POSTGIS_PORT": "5433",
+    "POSTGIS_DB": "openegiz_geo",
+    "POSTGIS_USER": "openegiz_geo",
+    "POSTGIS_PASSWORD": "test-postgis-password",
+    "MARTIN_PORT": "3001",
     "MQTT_PORT": "1883",
     "MQTTS_PORT": "8883",
     "MQTTS_ENABLED": "false",
@@ -305,6 +313,59 @@ def check_oidc_reference_idp() -> None:
     assert services["grafana"]["depends_on"]["keycloak"]["condition"] == "service_healthy"
 
 
+def check_dev_geo_overlay() -> None:
+    cfg = compose_config([BASE_FILE, GEO_FILE])
+    services = cfg["services"]
+
+    for name in ("postgis", "martin"):
+        assert name in services, f"Geospatial Capability Overlay must define {name}"
+        assert services[name].get("healthcheck"), f"Geospatial Capability Overlay {name} must define a healthcheck"
+
+    postgis = services["postgis"]
+    assert postgis["image"] == "ghcr.io/openegiz-io/postgis:dev", (
+        f"Dev Profile postgis must use first-party :dev image, got: {postgis['image']}"
+    )
+    assert postgis.get("build"), "Dev Profile postgis must build from local packaging/postgis"
+    pg_ports = postgis.get("ports") or []
+    assert any(
+        int(p["published"]) == 5433 and int(p["target"]) == 5432 and p.get("host_ip") == "127.0.0.1"
+        for p in pg_ports
+    ), f"Dev Profile postgis must bind 127.0.0.1:5433->5432, got: {pg_ports}"
+
+    martin = services["martin"]
+    assert martin["image"].startswith("ghcr.io/maplibre/martin:"), (
+        f"martin must use official ghcr.io/maplibre/martin image, got: {martin['image']}"
+    )
+    martin_ports = martin.get("ports") or []
+    assert any(
+        int(p["published"]) == 3001 and int(p["target"]) == 3000 and p.get("host_ip") == "127.0.0.1"
+        for p in martin_ports
+    ), f"Dev Profile martin must bind 127.0.0.1:3001->3000, got: {martin_ports}"
+    martin_env = service_env(martin)
+    assert "@postgis:5432/" in martin_env.get("DATABASE_URL", ""), (
+        f"martin DATABASE_URL must target postgis:5432, got: {martin_env.get('DATABASE_URL')}"
+    )
+    assert martin["depends_on"]["postgis"]["condition"] == "service_healthy", (
+        "martin must depend on postgis being service_healthy"
+    )
+
+    # Core TimescaleDB (ADR-0009) must remain untouched alongside PostGIS.
+    ts_ports = services["timescaledb"].get("ports") or []
+    assert any(
+        int(p["published"]) == 5432 and int(p["target"]) == 5432 and p.get("host_ip") == "127.0.0.1"
+        for p in ts_ports
+    ), f"Core timescaledb port must remain 127.0.0.1:5432, got: {ts_ports}"
+
+
+def check_prod_geo_overlay() -> None:
+    cfg = compose_config([BASE_FILE, PROD_FILE, GEO_FILE, GEO_PROD_FILE])
+    services = cfg["services"]
+
+    for name in (*PROD_INTERNAL_ONLY_SERVICES, "postgis", "martin"):
+        ports = services[name].get("ports") or []
+        assert not ports, f"Production+Geo {name} must not publish host ports, got: {ports}"
+
+
 def check_release_images() -> None:
     for overlays in ([], [PROD_FILE, MQTTS_FILE, MINE_FILE]):
         services = compose_config(
@@ -314,6 +375,15 @@ def check_release_images() -> None:
         for name in ("extended-api", "grafana-plugins"):
             assert services[name]["image"] == f"ghcr.io/openegiz-io/{name}:2.0.0-rc.1"
             assert "build" not in services[name], f"{name} must be pulled or loaded as a release image"
+        assert "postgis" not in services, "Core release overlay must not inject postgis without geo overlay"
+
+    for overlays in ([GEO_FILE, GEO_RELEASE_FILE], [PROD_FILE, GEO_FILE, GEO_PROD_FILE, GEO_RELEASE_FILE]):
+        services = compose_config(
+            [BASE_FILE, RELEASE_FILE, *overlays],
+            {"OPENEGIZ_RELEASE": "2.0.0-rc.1"},
+        )["services"]
+        assert services["postgis"]["image"] == "ghcr.io/openegiz-io/postgis:2.0.0-rc.1"
+        assert "build" not in services["postgis"], "postgis must be pulled or loaded as a release image"
 
 
 def check_ditto_nginx_follows_the_gateway() -> None:
@@ -333,6 +403,8 @@ def main() -> int:
         ("production + mqtts overlay", check_prod_mqtts_overlay),
         ("production + example-mine overlay", check_prod_with_example_mine),
         ("production + opcua gateway overlay", check_prod_with_opcua_gateway),
+        ("dev + geospatial capability overlay", check_dev_geo_overlay),
+        ("production + geospatial capability overlay", check_prod_geo_overlay),
         ("per-user OIDC + external issuer", check_oidc_external_issuer),
         ("per-user OIDC + Reference IdP", check_oidc_reference_idp),
         ("release images (dev and production)", check_release_images),
