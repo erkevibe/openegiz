@@ -102,6 +102,25 @@ def create_fastapi_app(
         resp = service.geojson_layer(layer, _query_dict(request))
         return JSONResponse(status_code=resp.status, content=resp.body)
 
+    @app.get("/api/validation")
+    def api_validation() -> JSONResponse:
+        resp = service.validation_report()
+        return JSONResponse(status_code=resp.status, content=resp.body)
+
+    @app.get("/api/swot/reaches")
+    def api_swot_reaches() -> JSONResponse:
+        resp = service.list_swot_reaches()
+        return JSONResponse(status_code=resp.status, content=resp.body)
+
+    @app.get("/api/swot/reaches/{reach_id}")
+    def api_swot_reach_detail(reach_id: str) -> JSONResponse:
+        resp = service.swot_reach_detail(reach_id)
+        return JSONResponse(status_code=resp.status, content=resp.body)
+
+    @app.post("/api/swot/reaches/{reach_id}/refresh")
+    def api_swot_reach_refresh(reach_id: str) -> JSONResponse:
+        resp = service.refresh_swot_reach(reach_id)
+        return JSONResponse(status_code=resp.status, content=resp.body)
     @app.get("/api/engineering/hq-context")
     def api_engineering_hq_context(request: Request) -> JSONResponse:
         resp = service.engineering_hq_context(_query_dict(request))

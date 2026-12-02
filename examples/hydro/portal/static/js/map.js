@@ -44,6 +44,32 @@ export class HydroMap {
     this.activeFilters = { profile: 'max_sustainable_energy' };
     this.showExisting = true;
     this.showCurtains = true;
+    this.showSwotReaches = true;
+    this.showBlindZones = true;
+  }
+
+  _buildBlindZoneHatchImage() {
+    const size = 16;
+    const data = new Uint8Array(size * size * 4);
+    for (let y = 0; y < size; y++) {
+      for (let x = 0; x < size; x++) {
+        const idx = (y * size + x) * 4;
+        const diag = (x + y) % 8;
+        if (diag === 0 || diag === 1) {
+          // Orbital-violet technical diagonal hatching (#6b3fa0)
+          data[idx] = 107;
+          data[idx + 1] = 63;
+          data[idx + 2] = 160;
+          data[idx + 3] = 135;
+        } else {
+          data[idx] = 107;
+          data[idx + 1] = 63;
+          data[idx + 2] = 160;
+          data[idx + 3] = 18;
+        }
+      }
+    }
+    return { width: size, height: size, data };
   }
 
   async init() {
@@ -91,11 +117,25 @@ export class HydroMap {
         minzoom: 0,
         maxzoom: 14,
       };
+      sources.swot_reaches = {
+        type: 'vector',
+        tiles: [`${origin}/api/tiles/swot_reaches/{z}/{x}/{y}`],
+        minzoom: 0,
+        maxzoom: 14,
+      };
+      sources.swot_blind_zones = {
+        type: 'vector',
+        tiles: [`${origin}/api/tiles/swot_blind_zones/{z}/{x}/{y}`],
+        minzoom: 0,
+        maxzoom: 14,
+      };
     } else {
       sources.river_segments = { type: 'geojson', data: { type: 'FeatureCollection', features: [] } };
       sources.candidate_sites = { type: 'geojson', data: { type: 'FeatureCollection', features: [] } };
       sources.candidate_site_curtains = { type: 'geojson', data: { type: 'FeatureCollection', features: [] } };
       sources.existing_plants = { type: 'geojson', data: { type: 'FeatureCollection', features: [] } };
+      sources.swot_reaches = { type: 'geojson', data: { type: 'FeatureCollection', features: [] } };
+      sources.swot_blind_zones = { type: 'geojson', data: { type: 'FeatureCollection', features: [] } };
     }
 
     const layerRef = (name) => (useMartin ? { 'source-layer': name } : {});
@@ -109,6 +149,18 @@ export class HydroMap {
           id: 'background-steppe',
           type: 'background',
           paint: { 'background-color': '#ece8df' },
+        },
+        {
+          id: 'swot-blind-zones-outline',
+          type: 'line',
+          source: 'swot_blind_zones',
+          ...layerRef('swot_blind_zones'),
+          paint: {
+            'line-color': '#6b3fa0',
+            'line-width': 1.3,
+            'line-dasharray': [4, 3],
+            'line-opacity': 0.78,
+          },
         },
         {
           id: 'river-segments-line',
@@ -133,6 +185,17 @@ export class HydroMap {
               100, 3.6,
               400, 5.2,
             ],
+          },
+        },
+        {
+          id: 'swot-reaches-line',
+          type: 'line',
+          source: 'swot_reaches',
+          ...layerRef('swot_reaches'),
+          paint: {
+            'line-color': '#6b3fa0',
+            'line-width': 3.4,
+            'line-opacity': 0.9,
           },
         },
         {
@@ -233,6 +296,25 @@ export class HydroMap {
       this.map.once('load', resolve);
     });
 
+    if (!this.map.hasImage('swot-blind-hatch')) {
+      this.map.addImage('swot-blind-hatch', this._buildBlindZoneHatchImage());
+    }
+    if (!this.map.getLayer('swot-blind-zones-fill')) {
+      this.map.addLayer(
+        {
+          id: 'swot-blind-zones-fill',
+          type: 'fill',
+          source: 'swot_blind_zones',
+          ...layerRef('swot_blind_zones'),
+          paint: {
+            'fill-pattern': 'swot-blind-hatch',
+            'fill-opacity': 0.85,
+          },
+        },
+        'swot-blind-zones-outline'
+      );
+    }
+
     this._wireInteractions();
     if (!useMartin) {
       await this.refreshGeojsonFallback(this.activeFilters);
@@ -272,15 +354,17 @@ export class HydroMap {
 
   async refreshGeojsonFallback(filters) {
     this.activeFilters = { ...filters };
-    const [rivers, sites, curtains, plants] = await Promise.all([
+    const [rivers, sites, curtains, plants, swotReaches, blindZones] = await Promise.all([
       getGeojsonLayer('river_segments', { limit: 1500 }),
       getGeojsonLayer('candidate_sites', { ...filters, limit: 1000 }),
       getGeojsonLayer('candidate_site_curtains', { ...filters, limit: 1000 }),
       getGeojsonLayer('existing_plants', { basin: filters.basin }),
+      getGeojsonLayer('swot_reaches'),
+      getGeojsonLayer('swot_blind_zones'),
     ]);
 
     if (this.fallbackMode) {
-      this._renderSvgFallback(rivers, sites, plants);
+      this._renderSvgFallback(rivers, sites, plants, swotReaches, blindZones);
       return;
     }
     if (!this.map) return;
@@ -288,6 +372,8 @@ export class HydroMap {
     this.map.getSource('candidate_sites')?.setData(sites);
     this.map.getSource('candidate_site_curtains')?.setData(curtains);
     this.map.getSource('existing_plants')?.setData(plants);
+    this.map.getSource('swot_reaches')?.setData(swotReaches);
+    this.map.getSource('swot_blind_zones')?.setData(blindZones);
   }
 
   applyFilters(filters) {
@@ -307,9 +393,11 @@ export class HydroMap {
     }
   }
 
-  setLayerVisibility({ showExisting, showCurtains }) {
+  setLayerVisibility({ showExisting, showCurtains, showSwotReaches, showBlindZones }) {
     if (showExisting !== undefined) this.showExisting = showExisting;
     if (showCurtains !== undefined) this.showCurtains = showCurtains;
+    if (showSwotReaches !== undefined) this.showSwotReaches = showSwotReaches;
+    if (showBlindZones !== undefined) this.showBlindZones = showBlindZones;
     if (!this.map) return;
     this.map.setLayoutProperty(
       'existing-plants-circle',
@@ -321,6 +409,22 @@ export class HydroMap {
       'visibility',
       this.showCurtains ? 'visible' : 'none'
     );
+    if (this.map.getLayer('swot-reaches-line')) {
+      this.map.setLayoutProperty(
+        'swot-reaches-line',
+        'visibility',
+        this.showSwotReaches ? 'visible' : 'none'
+      );
+    }
+    for (const bzLayer of ['swot-blind-zones-fill', 'swot-blind-zones-outline']) {
+      if (this.map.getLayer(bzLayer)) {
+        this.map.setLayoutProperty(
+          bzLayer,
+          'visibility',
+          this.showBlindZones ? 'visible' : 'none'
+        );
+      }
+    }
   }
 
   setActiveBackbone(profileData) {
@@ -379,15 +483,26 @@ export class HydroMap {
     this.container.innerHTML = '<svg class="map-fallback-svg" id="map-fallback-svg" viewBox="0 0 800 420"></svg>';
   }
 
-  _renderSvgFallback(rivers, sites, plants) {
+  _renderSvgFallback(rivers, sites, plants, swotReaches = null, blindZones = null) {
     const svg = document.getElementById('map-fallback-svg');
     if (!svg) return;
     const projX = (lon) => ((lon - 46) / (88 - 46)) * 760 + 20;
     const projY = (lat) => (1 - (lat - 40) / (56 - 40)) * 380 + 20;
-    const parts = [];
+    const parts = [
+      '<defs><pattern id="svg-blind-hatch" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="8" stroke="#6b3fa0" stroke-width="1.4" stroke-opacity="0.55" /></pattern></defs>',
+    ];
+    for (const f of blindZones?.features || []) {
+      const ring = f.geometry?.coordinates?.[0] || [];
+      const pts = ring.map(([x, y]) => `${projX(x).toFixed(1)},${projY(y).toFixed(1)}`).join(' ');
+      if (pts) parts.push(`<polygon points="${pts}" fill="url(#svg-blind-hatch)" stroke="#6b3fa0" stroke-width="1" stroke-dasharray="3 2" />`);
+    }
     for (const f of rivers.features || []) {
       const pts = (f.geometry.coordinates || []).map(([x, y]) => `${projX(x).toFixed(1)},${projY(y).toFixed(1)}`).join(' ');
       if (pts) parts.push(`<polyline points="${pts}" fill="none" stroke="#184e77" stroke-width="1.2" opacity="0.6" />`);
+    }
+    for (const f of swotReaches?.features || []) {
+      const pts = (f.geometry.coordinates || []).map(([x, y]) => `${projX(x).toFixed(1)},${projY(y).toFixed(1)}`).join(' ');
+      if (pts) parts.push(`<polyline points="${pts}" fill="none" stroke="#6b3fa0" stroke-width="2.6" opacity="0.9" />`);
     }
     for (const f of sites.features || []) {
       const coords = f.geometry.coordinates || [];

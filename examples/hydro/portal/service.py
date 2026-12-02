@@ -6,6 +6,7 @@ from dataclasses import dataclass
 import urllib.parse
 from typing import Any, Callable
 
+from examples.hydro.pipeline.swot import refresh_swot_reach_live
 from examples.hydro.pipeline.hydrograph import (
     build_site_engineering_bundle,
     compute_whatif_prefeasibility,
@@ -30,6 +31,8 @@ VALID_GEOJSON_LAYERS = (
     "candidate_sites",
     "candidate_site_curtains",
     "existing_plants",
+    "swot_reaches",
+    "swot_blind_zones",
 )
 
 
@@ -212,6 +215,53 @@ class HydroPortalService:
             return ApiResponse(400, {"error": err or "Invalid filters"})
         return ApiResponse(200, self.repo.get_geojson_layer(layer, filters))
 
+    def validation_report(self) -> ApiResponse:
+        return ApiResponse(200, self.repo.get_validation_report())
+
+    def list_swot_reaches(self) -> ApiResponse:
+        return ApiResponse(200, self.repo.list_swot_reaches())
+
+    def swot_reach_detail(self, reach_id: str) -> ApiResponse:
+        detail = self.repo.get_swot_reach(reach_id)
+        if detail is None:
+            return ApiResponse(404, {"error": f"SWOT reach '{reach_id}' not found"})
+        return ApiResponse(200, detail)
+
+    def refresh_swot_reach(self, reach_id: str) -> ApiResponse:
+        existing = self.repo.get_swot_reach(reach_id)
+        if existing is None:
+            return ApiResponse(404, {"error": f"SWOT reach '{reach_id}' not found"})
+        live = refresh_swot_reach_live(reach_id)
+        if live.get("ok") and live["data"]["valid_pass_count"] > 0:
+            updated = self.repo.update_swot_reach_observations(
+                reach_id,
+                live["data"],
+                data_source=live["data_source"],
+            )
+            detail = updated or existing
+            return ApiResponse(
+                200,
+                {
+                    "refreshed": True,
+                    "status": live["status"],
+                    "message": live["message"],
+                    "refreshed_at_utc": live["refreshed_at_utc"],
+                    **detail,
+                },
+            )
+        return ApiResponse(
+            200,
+            {
+                "refreshed": False,
+                "status": live.get("status", "offline_unavailable"),
+                "message": live.get(
+                    "message",
+                    "Live NASA SWOT Hydrocron refresh unavailable offline; serving cached data.",
+                ),
+                **existing,
+            },
+        )
+
     def engineering_hq_context(self, query: dict[str, list[str]]) -> ApiResponse:
         profile = _first(query, "profile") or "max_sustainable_energy"
         err = validate_profile(profile)
@@ -322,6 +372,14 @@ class HydroPortalService:
             return self.health()
         if path == "/api/summary":
             return self.summary()
+        if path == "/api/validation":
+            return self.validation_report()
+        if path == "/api/swot/reaches":
+            return self.list_swot_reaches()
+        if path.startswith("/api/swot/reaches/"):
+            reach_id = path[len("/api/swot/reaches/") :].strip("/")
+            if reach_id and "/" not in reach_id:
+                return self.swot_reach_detail(reach_id)
         if path == "/api/sites":
             return self.list_sites(query)
         if path.startswith("/api/sites/"):
@@ -357,8 +415,12 @@ class HydroPortalService:
                 return ApiResponse(status, body)
         return None
 
-    def dispatch_api_post(self, path: str, payload: dict[str, Any] | None) -> ApiResponse | None:
+    def dispatch_api_post(self, path: str, payload: dict[str, Any] | None = None) -> ApiResponse | None:
         """Dispatch JSON API POST requests; returns None if path is not a handled POST route."""
+        if path.startswith("/api/swot/reaches/") and path.endswith("/refresh"):
+            reach_id = path[len("/api/swot/reaches/") : -len("/refresh")].strip("/")
+            if reach_id and "/" not in reach_id:
+                return self.refresh_swot_reach(reach_id)
         if path.startswith("/api/sites/") and path.endswith("/promote"):
             raw_sid = path[len("/api/sites/") : -len("/promote")].strip("/")
             site_id = urllib.parse.unquote(raw_sid)

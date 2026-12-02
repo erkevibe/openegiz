@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Any, Protocol
 
 from examples.hydro.pipeline.optimizer import OPTIMIZATION_PROFILES
+from examples.hydro.pipeline.validation import RESOLUTION_CEILING_NOTE
 from examples.hydro.portal.basins import BASIN_CODES, BASIN_LABELS, classify_basin
 from examples.hydro.portal.loader import build_head_curtain_polygon_wkt
 
@@ -65,6 +66,18 @@ class HydroRepository(Protocol):
         filters: SiteFilters,
     ) -> dict[str, Any]: ...
 
+    def get_validation_report(self) -> dict[str, Any]: ...
+
+    def list_swot_reaches(self) -> dict[str, Any]: ...
+
+    def get_swot_reach(self, reach_id: str) -> dict[str, Any] | None: ...
+
+    def update_swot_reach_observations(
+        self,
+        reach_id: str,
+        parsed: dict[str, Any],
+        data_source: str,
+    ) -> dict[str, Any] | None: ...
     def set_site_thing_id(self, site_id: str, thing_id: str) -> bool: ...
 
     def set_plant_thing_id(self, feature_id: str, thing_id: str) -> bool: ...
@@ -287,6 +300,54 @@ def _site_matches_filters(site: dict[str, Any], filters: SiteFilters) -> bool:
     return True
 
 
+def _assemble_validation_report(
+    summary_rows: list[dict[str, Any]],
+    residual_rows: list[dict[str, Any]],
+) -> dict[str, Any]:
+    residuals = []
+    for r in residual_rows:
+        d = dict(r)
+        d["matched"] = bool(d["matched"])
+        residuals.append(d)
+
+    summary: dict[str, dict[str, Any]] = {}
+    for r in summary_rows:
+        scope = r["scope"]
+        scope_entry = summary.setdefault(
+            scope,
+            {
+                "plant_count": int(r["plant_count"]),
+                "matched_count": int(r["matched_count"]),
+            },
+        )
+        scope_entry[r["metric"]] = {
+            "n_valid": int(r["n_valid"]),
+            "n_evaluated": int(r["n_evaluated"]),
+            "mae": r["mae"],
+            "mape_pct": r["mape_pct"],
+            "bias": r["bias"],
+            "median_abs_error": r["median_abs_error"],
+            "r2": r["r2"],
+        }
+
+    completeness = {
+        "total_plants": len(residuals),
+        "with_coordinates": sum(
+            1 for r in residuals if r["latitude"] is not None and r["longitude"] is not None
+        ),
+        "matched_plants": sum(1 for r in residuals if r["matched"]),
+        "valid_capacity": sum(1 for r in residuals if r["actual_capacity_mw"] is not None),
+        "valid_generation": sum(1 for r in residuals if r["actual_generation_gwh"] is not None),
+        "valid_head": sum(1 for r in residuals if r["actual_head_m"] is not None),
+    }
+    return {
+        "completeness": completeness,
+        "methodology_note": RESOLUTION_CEILING_NOTE,
+        "summary": summary,
+        "residuals": residuals,
+    }
+
+
 class SqliteHydroRepository:
     """Zero-dependency SQLite repository for standalone mode and offline CI tests."""
 
@@ -392,12 +453,13 @@ class SqliteHydroRepository:
                 "SELECT COUNT(*) FROM river_segments WHERE backbone_id = ?",
                 (site["backbone_id"],),
             ).fetchone()[0]
+            swot_info = self._lookup_entity_swot(conn, "candidate_site", site_id)
         return {
             "kind": "candidate_site",
             **site,
             "segment_ids": [int(r["segment_id"]) for r in seg_rows],
             "backbone_segment_count": int(bb_count),
-            "swot": None,
+            "swot": swot_info,
             "twin": {"thing_id": site["thing_id"], "promoted": site["thing_id"] is not None},
         }
 
@@ -432,10 +494,13 @@ class SqliteHydroRepository:
             if row is None:
                 return None
             plant = _normalize_plant_row(dict(row))
+            validation_row = self._lookup_plant_validation(conn, feature_id)
+            swot_info = self._lookup_entity_swot(conn, "existing_plant", feature_id)
         return {
             "kind": "existing_plant",
             **plant,
-            "validation": None,
+            "validation": validation_row,
+            "swot": swot_info,
             "twin": {"thing_id": plant["thing_id"], "promoted": plant["thing_id"] is not None},
         }
 
@@ -647,8 +712,251 @@ class SqliteHydroRepository:
                         },
                     }
                 )
+        elif layer == "swot_reaches":
+            for r in self.list_swot_reaches()["reaches"]:
+                coords = _parse_wkt_linestring_coords(r.get("geom_wkt") or "")
+                if len(coords) < 2:
+                    continue
+                features.append(
+                    {
+                        "type": "Feature",
+                        "geometry": {"type": "LineString", "coordinates": coords},
+                        "properties": {
+                            "reach_id": r["reach_id"],
+                            "river_name": r["river_name"],
+                            "station_label": r["station_label"],
+                            "basin_code": r["basin_code"],
+                            "pass_count": r["pass_count"],
+                            "valid_pass_count": r["valid_pass_count"],
+                            "mean_wse_m": r["mean_wse_m"],
+                            "mean_width_m": r["mean_width_m"],
+                            "mean_slope": r["mean_slope"],
+                            "data_source": r["data_source"],
+                        },
+                    }
+                )
+        elif layer == "swot_blind_zones":
+            for z in self.list_swot_reaches()["blind_zones"]:
+                wkt = z.get("geom_wkt") or ""
+                if not wkt.startswith("POLYGON(("):
+                    continue
+                features.append(
+                    {
+                        "type": "Feature",
+                        "geometry": {
+                            "type": "Polygon",
+                            "coordinates": _parse_wkt_polygon_coords(wkt),
+                        },
+                        "properties": {
+                            "zone_id": z["zone_id"],
+                            "name_en": z["name_en"],
+                            "name_kz": z["name_kz"],
+                            "basin_code": z["basin_code"],
+                            "reason": z["reason"],
+                            "segment_count": z["segment_count"],
+                            "candidate_site_count": z["candidate_site_count"],
+                        },
+                    }
+                )
         return {"type": "FeatureCollection", "features": features}
 
+    def _has_table(self, conn: sqlite3.Connection, table_name: str) -> bool:
+        return (
+            conn.execute(
+                "SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", (table_name,)
+            ).fetchone()
+            is not None
+        )
+
+    def _lookup_plant_validation(
+        self, conn: sqlite3.Connection, feature_id: str
+    ) -> dict[str, Any] | None:
+        if not self._has_table(conn, "validation_residuals"):
+            return None
+        row = conn.execute(
+            "SELECT * FROM validation_residuals WHERE feature_id = ?", (feature_id,)
+        ).fetchone()
+        if row is None:
+            return None
+        d = dict(row)
+        d["matched"] = bool(d["matched"])
+        return d
+
+    def _lookup_entity_swot(
+        self, conn: sqlite3.Connection, entity_kind: str, entity_id: str
+    ) -> dict[str, Any] | None:
+        if not self._has_table(conn, "swot_site_audit"):
+            return None
+        row = conn.execute(
+            "SELECT * FROM swot_site_audit WHERE entity_kind = ? AND entity_id = ?",
+            (entity_kind, entity_id),
+        ).fetchone()
+        if row is None:
+            return {
+                "blind_zone": True,
+                "blind_zone_reason": "no_sword_reach_coverage",
+                "reach_id": None,
+                "distance_km": None,
+                "reach": None,
+                "observations": [],
+            }
+        blind_zone = bool(row["blind_zone"])
+        reach_id = row["reach_id"]
+        reach = None
+        observations: list[dict[str, Any]] = []
+        if not blind_zone and reach_id and self._has_table(conn, "swot_reaches"):
+            r_row = conn.execute(
+                "SELECT * FROM swot_reaches WHERE reach_id = ?", (reach_id,)
+            ).fetchone()
+            if r_row is not None:
+                reach = dict(r_row)
+                observations = [
+                    dict(o)
+                    for o in conn.execute(
+                        "SELECT reach_id, time_str, wse_m, width_m, slope FROM swot_observations "
+                        "WHERE reach_id = ? ORDER BY time_str ASC",
+                        (reach_id,),
+                    ).fetchall()
+                ]
+        return {
+            "blind_zone": blind_zone,
+            "blind_zone_reason": row["blind_zone_reason"],
+            "reach_id": reach_id,
+            "distance_km": row["distance_km"],
+            "reach": reach,
+            "observations": observations,
+        }
+
+    def get_validation_report(self) -> dict[str, Any]:
+        with self._connect() as conn:
+            if not self._has_table(conn, "validation_residuals"):
+                return _assemble_validation_report([], [])
+            summary_rows = [
+                dict(r) for r in conn.execute("SELECT * FROM validation_summary").fetchall()
+            ]
+            residual_rows = [
+                dict(r)
+                for r in conn.execute(
+                    "SELECT * FROM validation_residuals ORDER BY COALESCE(actual_capacity_mw, 0) DESC, name ASC"
+                ).fetchall()
+            ]
+        return _assemble_validation_report(summary_rows, residual_rows)
+
+    def list_swot_reaches(self) -> dict[str, Any]:
+        with self._connect() as conn:
+            if not self._has_table(conn, "swot_reaches"):
+                return {"reaches": [], "blind_zones": [], "summary": {}}
+            reaches = [
+                dict(r)
+                for r in conn.execute(
+                    "SELECT * FROM swot_reaches ORDER BY basin_code, river_name, reach_id"
+                ).fetchall()
+            ]
+            blind_zones = (
+                [
+                    dict(z)
+                    for z in conn.execute(
+                        "SELECT * FROM swot_blind_zones ORDER BY zone_id"
+                    ).fetchall()
+                ]
+                if self._has_table(conn, "swot_blind_zones")
+                else []
+            )
+            site_obs = site_bz = plant_obs = plant_bz = 0
+            if self._has_table(conn, "swot_site_audit"):
+                for r in conn.execute(
+                    "SELECT entity_kind, blind_zone, COUNT(*) AS cnt "
+                    "FROM swot_site_audit GROUP BY entity_kind, blind_zone"
+                ).fetchall():
+                    if r["entity_kind"] == "candidate_site":
+                        if r["blind_zone"]:
+                            site_bz = int(r["cnt"])
+                        else:
+                            site_obs = int(r["cnt"])
+                    elif r["entity_kind"] == "existing_plant":
+                        if r["blind_zone"]:
+                            plant_bz = int(r["cnt"])
+                        else:
+                            plant_obs = int(r["cnt"])
+        return {
+            "summary": {
+                "observed_reach_count": len(reaches),
+                "blind_zone_polygon_count": len(blind_zones),
+                "candidate_sites_observed": site_obs,
+                "candidate_sites_blind_zone": site_bz,
+                "existing_plants_observed": plant_obs,
+                "existing_plants_blind_zone": plant_bz,
+            },
+            "reaches": reaches,
+            "blind_zones": blind_zones,
+        }
+
+    def get_swot_reach(self, reach_id: str) -> dict[str, Any] | None:
+        with self._connect() as conn:
+            if not self._has_table(conn, "swot_reaches"):
+                return None
+            row = conn.execute(
+                "SELECT * FROM swot_reaches WHERE reach_id = ?", (reach_id,)
+            ).fetchone()
+            if row is None:
+                return None
+            obs = [
+                dict(o)
+                for o in conn.execute(
+                    "SELECT reach_id, time_str, wse_m, width_m, slope FROM swot_observations "
+                    "WHERE reach_id = ? ORDER BY time_str ASC",
+                    (reach_id,),
+                ).fetchall()
+            ]
+        return {"reach": dict(row), "observations": obs}
+
+    def update_swot_reach_observations(
+        self,
+        reach_id: str,
+        parsed: dict[str, Any],
+        data_source: str,
+    ) -> dict[str, Any] | None:
+        with self._connect() as conn:
+            if not self._has_table(conn, "swot_reaches"):
+                return None
+            exists = conn.execute(
+                "SELECT 1 FROM swot_reaches WHERE reach_id = ?", (reach_id,)
+            ).fetchone()
+            if exists is None:
+                return None
+            conn.execute(
+                """
+                UPDATE swot_reaches
+                SET pass_count = ?, valid_pass_count = ?, first_obs_utc = ?,
+                    last_obs_utc = ?, mean_wse_m = ?, min_wse_m = ?, max_wse_m = ?,
+                    mean_width_m = ?, mean_slope = ?, data_source = ?
+                WHERE reach_id = ?
+                """,
+                (
+                    parsed["pass_count"],
+                    parsed["valid_pass_count"],
+                    parsed["first_obs_utc"],
+                    parsed["last_obs_utc"],
+                    parsed["mean_wse_m"],
+                    parsed["min_wse_m"],
+                    parsed["max_wse_m"],
+                    parsed["mean_width_m"],
+                    parsed["mean_slope"],
+                    data_source,
+                    reach_id,
+                ),
+            )
+            if parsed.get("observations"):
+                conn.execute("DELETE FROM swot_observations WHERE reach_id = ?", (reach_id,))
+                conn.executemany(
+                    "INSERT OR REPLACE INTO swot_observations VALUES (?, ?, ?, ?, ?)",
+                    [
+                        (o["reach_id"], o["time_str"], o["wse_m"], o["width_m"], o["slope"])
+                        for o in parsed["observations"]
+                    ],
+                )
+            conn.commit()
+        return self.get_swot_reach(reach_id)
     def _ensure_sqlite_thing_id_column(self, conn: sqlite3.Connection, table: str) -> None:
         cols = {r["name"] for r in conn.execute(f"PRAGMA table_info({table})").fetchall()}
         if "thing_id" not in cols:
@@ -883,12 +1191,13 @@ class PostgisHydroRepository:
                 (site["backbone_id"],),
             )
             bb_count = int(cur.fetchone()["cnt"])
+            swot_info = self._lookup_entity_swot(cur, "candidate_site", site_id)
         return {
             "kind": "candidate_site",
             **site,
             "segment_ids": seg_ids,
             "backbone_segment_count": bb_count,
-            "swot": None,
+            "swot": swot_info,
             "twin": {"thing_id": site["thing_id"], "promoted": site["thing_id"] is not None},
         }
 
@@ -952,10 +1261,21 @@ class PostgisHydroRepository:
             if row is None:
                 return None
             plant = _normalize_plant_row(row)
+            cur.execute(
+                "SELECT * FROM validation_residuals WHERE feature_id = %s",
+                (feature_id,),
+            )
+            val_row = cur.fetchone()
+            validation_data = None
+            if val_row is not None:
+                validation_data = dict(val_row)
+                validation_data["matched"] = bool(validation_data["matched"])
+            swot_info = self._lookup_entity_swot(cur, "existing_plant", feature_id)
         return {
             "kind": "existing_plant",
             **plant,
-            "validation": None,
+            "validation": validation_data,
+            "swot": swot_info,
             "twin": {"thing_id": plant["thing_id"], "promoted": plant["thing_id"] is not None},
         }
 
@@ -1070,6 +1390,54 @@ class PostgisHydroRepository:
 
     def get_geojson_layer(self, layer: str, filters: SiteFilters) -> dict[str, Any]:
         # PostGIS mode primarily serves MVT via Martin; GeoJSON fallback mirrors SQLite shape.
+        if layer == "swot_reaches":
+            features = []
+            for r in self.list_swot_reaches()["reaches"]:
+                coords = _parse_wkt_linestring_coords(r.get("geom_wkt") or "")
+                if len(coords) >= 2:
+                    features.append(
+                        {
+                            "type": "Feature",
+                            "geometry": {"type": "LineString", "coordinates": coords},
+                            "properties": {
+                                "reach_id": r["reach_id"],
+                                "river_name": r["river_name"],
+                                "station_label": r["station_label"],
+                                "basin_code": r["basin_code"],
+                                "pass_count": r["pass_count"],
+                                "valid_pass_count": r["valid_pass_count"],
+                                "mean_wse_m": r["mean_wse_m"],
+                                "mean_width_m": r["mean_width_m"],
+                                "mean_slope": r["mean_slope"],
+                                "data_source": r["data_source"],
+                            },
+                        }
+                    )
+            return {"type": "FeatureCollection", "features": features}
+        if layer == "swot_blind_zones":
+            features = []
+            for z in self.list_swot_reaches()["blind_zones"]:
+                wkt = z.get("geom_wkt") or ""
+                if wkt.startswith("POLYGON(("):
+                    features.append(
+                        {
+                            "type": "Feature",
+                            "geometry": {
+                                "type": "Polygon",
+                                "coordinates": _parse_wkt_polygon_coords(wkt),
+                            },
+                            "properties": {
+                                "zone_id": z["zone_id"],
+                                "name_en": z["name_en"],
+                                "name_kz": z["name_kz"],
+                                "basin_code": z["basin_code"],
+                                "reason": z["reason"],
+                                "segment_count": z["segment_count"],
+                                "candidate_site_count": z["candidate_site_count"],
+                            },
+                        }
+                    )
+            return {"type": "FeatureCollection", "features": features}
         if layer == "existing_plants":
             plants = self.list_existing_plants(basin=filters.basin)["plants"]
             return {
@@ -1142,6 +1510,183 @@ class PostgisHydroRepository:
             )
         return {"type": "FeatureCollection", "features": features}
 
+    def _lookup_entity_swot(
+        self, cur: Any, entity_kind: str, entity_id: str
+    ) -> dict[str, Any]:
+        cur.execute(
+            "SELECT * FROM swot_site_audit WHERE entity_kind = %s AND entity_id = %s",
+            (entity_kind, entity_id),
+        )
+        row = cur.fetchone()
+        if row is None:
+            return {
+                "blind_zone": True,
+                "blind_zone_reason": "no_sword_reach_coverage",
+                "reach_id": None,
+                "distance_km": None,
+                "reach": None,
+                "observations": [],
+            }
+        blind_zone = bool(row["blind_zone"])
+        reach_id = row["reach_id"]
+        reach = None
+        observations: list[dict[str, Any]] = []
+        if not blind_zone and reach_id:
+            cur.execute(
+                """
+                SELECT reach_id, river_name, station_label, basin_code, center_lon, center_lat,
+                       pass_count, valid_pass_count, first_obs_utc, last_obs_utc,
+                       mean_wse_m, min_wse_m, max_wse_m, mean_width_m, mean_slope, data_source,
+                       ST_AsText(geom) AS geom_wkt
+                FROM swot_reaches WHERE reach_id = %s
+                """,
+                (reach_id,),
+            )
+            r_row = cur.fetchone()
+            if r_row is not None:
+                reach = dict(r_row)
+                cur.execute(
+                    "SELECT reach_id, time_str, wse_m, width_m, slope FROM swot_observations "
+                    "WHERE reach_id = %s ORDER BY time_str ASC",
+                    (reach_id,),
+                )
+                observations = [dict(o) for o in cur.fetchall()]
+        return {
+            "blind_zone": blind_zone,
+            "blind_zone_reason": row["blind_zone_reason"],
+            "reach_id": reach_id,
+            "distance_km": row["distance_km"],
+            "reach": reach,
+            "observations": observations,
+        }
+
+    def get_validation_report(self) -> dict[str, Any]:
+        with self._connect() as conn, conn.cursor() as cur:
+            cur.execute("SELECT * FROM validation_summary")
+            summary_rows = [dict(r) for r in cur.fetchall()]
+            cur.execute(
+                "SELECT * FROM validation_residuals ORDER BY COALESCE(actual_capacity_mw, 0) DESC, name ASC"
+            )
+            residual_rows = [dict(r) for r in cur.fetchall()]
+        return _assemble_validation_report(summary_rows, residual_rows)
+
+    def list_swot_reaches(self) -> dict[str, Any]:
+        with self._connect() as conn, conn.cursor() as cur:
+            cur.execute(
+                """
+                SELECT reach_id, river_name, station_label, basin_code, center_lon, center_lat,
+                       pass_count, valid_pass_count, first_obs_utc, last_obs_utc,
+                       mean_wse_m, min_wse_m, max_wse_m, mean_width_m, mean_slope, data_source,
+                       ST_AsText(geom) AS geom_wkt
+                FROM swot_reaches ORDER BY basin_code, river_name, reach_id
+                """
+            )
+            reaches = [dict(r) for r in cur.fetchall()]
+            cur.execute(
+                """
+                SELECT zone_id, name_en, name_kz, basin_code, reason,
+                       segment_count, candidate_site_count, ST_AsText(geom) AS geom_wkt
+                FROM swot_blind_zones ORDER BY zone_id
+                """
+            )
+            blind_zones = [dict(z) for z in cur.fetchall()]
+            cur.execute(
+                "SELECT entity_kind, blind_zone, COUNT(*) AS cnt "
+                "FROM swot_site_audit GROUP BY entity_kind, blind_zone"
+            )
+            site_obs = site_bz = plant_obs = plant_bz = 0
+            for r in cur.fetchall():
+                if r["entity_kind"] == "candidate_site":
+                    if r["blind_zone"]:
+                        site_bz = int(r["cnt"])
+                    else:
+                        site_obs = int(r["cnt"])
+                elif r["entity_kind"] == "existing_plant":
+                    if r["blind_zone"]:
+                        plant_bz = int(r["cnt"])
+                    else:
+                        plant_obs = int(r["cnt"])
+        return {
+            "summary": {
+                "observed_reach_count": len(reaches),
+                "blind_zone_polygon_count": len(blind_zones),
+                "candidate_sites_observed": site_obs,
+                "candidate_sites_blind_zone": site_bz,
+                "existing_plants_observed": plant_obs,
+                "existing_plants_blind_zone": plant_bz,
+            },
+            "reaches": reaches,
+            "blind_zones": blind_zones,
+        }
+
+    def get_swot_reach(self, reach_id: str) -> dict[str, Any] | None:
+        with self._connect() as conn, conn.cursor() as cur:
+            cur.execute(
+                """
+                SELECT reach_id, river_name, station_label, basin_code, center_lon, center_lat,
+                       pass_count, valid_pass_count, first_obs_utc, last_obs_utc,
+                       mean_wse_m, min_wse_m, max_wse_m, mean_width_m, mean_slope, data_source,
+                       ST_AsText(geom) AS geom_wkt
+                FROM swot_reaches WHERE reach_id = %s
+                """,
+                (reach_id,),
+            )
+            row = cur.fetchone()
+            if row is None:
+                return None
+            cur.execute(
+                "SELECT reach_id, time_str, wse_m, width_m, slope FROM swot_observations "
+                "WHERE reach_id = %s ORDER BY time_str ASC",
+                (reach_id,),
+            )
+            obs = [dict(o) for o in cur.fetchall()]
+        return {"reach": dict(row), "observations": obs}
+
+    def update_swot_reach_observations(
+        self,
+        reach_id: str,
+        parsed: dict[str, Any],
+        data_source: str,
+    ) -> dict[str, Any] | None:
+        with self._connect() as conn, conn.cursor() as cur:
+            cur.execute("SELECT 1 FROM swot_reaches WHERE reach_id = %s", (reach_id,))
+            if cur.fetchone() is None:
+                return None
+            cur.execute(
+                """
+                UPDATE swot_reaches
+                SET pass_count = %s, valid_pass_count = %s, first_obs_utc = %s,
+                    last_obs_utc = %s, mean_wse_m = %s, min_wse_m = %s, max_wse_m = %s,
+                    mean_width_m = %s, mean_slope = %s, data_source = %s
+                WHERE reach_id = %s
+                """,
+                (
+                    parsed["pass_count"],
+                    parsed["valid_pass_count"],
+                    parsed["first_obs_utc"],
+                    parsed["last_obs_utc"],
+                    parsed["mean_wse_m"],
+                    parsed["min_wse_m"],
+                    parsed["max_wse_m"],
+                    parsed["mean_width_m"],
+                    parsed["mean_slope"],
+                    data_source,
+                    reach_id,
+                ),
+            )
+            if parsed.get("observations"):
+                cur.execute("DELETE FROM swot_observations WHERE reach_id = %s", (reach_id,))
+                cur.executemany(
+                    "INSERT INTO swot_observations (reach_id, time_str, wse_m, width_m, slope) "
+                    "VALUES (%s, %s, %s, %s, %s) ON CONFLICT (reach_id, time_str) DO UPDATE SET "
+                    "wse_m = EXCLUDED.wse_m, width_m = EXCLUDED.width_m, slope = EXCLUDED.slope",
+                    [
+                        (o["reach_id"], o["time_str"], o["wse_m"], o["width_m"], o["slope"])
+                        for o in parsed["observations"]
+                    ],
+                )
+            conn.commit()
+        return self.get_swot_reach(reach_id)
     def set_site_thing_id(self, site_id: str, thing_id: str) -> bool:
         with self._connect() as conn, conn.cursor() as cur:
             cur.execute(
