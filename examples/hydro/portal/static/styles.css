@@ -801,6 +801,306 @@ body {
   border: 1px solid var(--line-crisp);
 }
 
+/* Site Passport Engineering Suite (#89): 3D Cutaway, Hydrograph, What-If & H-Q */
+.eng-suite {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.eng-block {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--line-grid);
+}
+
+.eng-block:last-child {
+  border-bottom: none;
+  padding-bottom: 0;
+}
+
+.eng-block-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.eng-block-header .passport-section-title {
+  margin-bottom: 0;
+  border-bottom: none;
+  padding-bottom: 0;
+}
+
+.eng-eco-badge {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 700;
+  padding: 2px 6px;
+  border: 1px solid var(--sustain-teal);
+  color: var(--sustain-teal);
+  background: rgba(31, 122, 110, 0.1);
+  text-transform: uppercase;
+}
+
+.eng-eco-badge.stress {
+  border-color: var(--power-copper);
+  color: var(--power-copper);
+  background: var(--power-copper-soft);
+}
+
+.eng-eco-badge.wet {
+  border-color: var(--water-prussian);
+  color: var(--water-prussian);
+  background: var(--water-wash);
+}
+
+.eng-regime-tag,
+.eng-hq-coord {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: var(--ink-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.scenario-toggle {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  border: 1px solid var(--line-crisp);
+  background: var(--bg-albedo);
+}
+
+.scen-btn {
+  padding: 5px 6px;
+  border: none;
+  border-right: 1px solid var(--line-crisp);
+  background: transparent;
+  color: var(--ink-secondary);
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.scen-btn:last-child {
+  border-right: none;
+}
+
+.scen-btn.active {
+  background: var(--water-prussian);
+  color: #ffffff;
+}
+
+.scen-btn[data-scenario="drought_30"].active {
+  background: var(--power-copper);
+}
+
+.cutaway-viewport {
+  width: 100%;
+  height: 224px;
+  border: 1px solid var(--line-crisp);
+  background: var(--bg-albedo);
+  position: relative;
+  overflow: hidden;
+  cursor: grab;
+}
+
+.cutaway-viewport:active {
+  cursor: grabbing;
+}
+
+.cutaway-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.cutaway-meta-strip {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 5px 8px;
+  background: var(--bg-albedo);
+  border: 1px solid var(--line-grid);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-primary);
+}
+
+.cutaway-meta-strip .copper {
+  color: var(--power-copper);
+}
+
+.cutaway-hint {
+  font-size: 10.5px;
+  color: var(--ink-muted);
+}
+
+.hydrograph-host,
+.hq-host {
+  width: 100%;
+}
+
+.hydrograph-svg,
+.hq-svg {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+
+.hydrograph-legend,
+.hq-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  font-size: 10.5px;
+  color: var(--ink-secondary);
+}
+
+.hydrograph-legend span,
+.hq-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.hleg-swatch {
+  display: inline-block;
+  width: 10px;
+  height: 8px;
+}
+
+.hleg-diverted {
+  background: var(--water-prussian);
+}
+
+.hleg-bypass {
+  background: var(--sustain-teal);
+}
+
+.hleg-spill {
+  background: #4ea3d1;
+}
+
+.hq-dot-active {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--power-copper);
+}
+
+.hq-dot-site {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--water-prussian);
+}
+
+.hq-dot-plant {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  background: var(--ink-primary);
+  transform: rotate(45deg);
+}
+
+.hq-point-hit {
+  cursor: pointer;
+}
+
+.whatif-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 8px 10px;
+  background: var(--bg-albedo);
+  border: 1px solid var(--line-grid);
+}
+
+.whatif-header-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.whatif-header-row .passport-section-title {
+  margin-bottom: 0;
+  border-bottom: none;
+  padding-bottom: 0;
+}
+
+.slider-row {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.slider-label-row {
+  display: flex;
+  justify-content: space-between;
+  font-size: 11px;
+  color: var(--ink-secondary);
+}
+
+.slider-val {
+  font-family: var(--font-mono);
+  font-weight: 700;
+  color: var(--ink-primary);
+  font-variant-numeric: tabular-nums;
+}
+
+.slider-row input[type="range"] {
+  width: 100%;
+  margin: 0;
+  accent-color: var(--water-prussian);
+  cursor: pointer;
+}
+
+.whatif-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.wkpi {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px 8px;
+  background: #ffffff;
+  border: 1px solid var(--line-grid);
+}
+
+.wkpi-label {
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--ink-muted);
+}
+
+.wkpi-val {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-primary);
+}
+
+.wkpi-val.copper {
+  color: var(--power-copper);
+}
+
+.wkpi-val.teal {
+  color: var(--sustain-teal);
+}
+
 /* Fallback 2D survey canvas when WebGL / MapLibre is unavailable offline */
 .map-fallback-svg {
   width: 100%;

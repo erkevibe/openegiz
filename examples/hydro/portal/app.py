@@ -102,6 +102,16 @@ def create_fastapi_app(
         resp = service.geojson_layer(layer, _query_dict(request))
         return JSONResponse(status_code=resp.status, content=resp.body)
 
+    @app.get("/api/engineering/hq-context")
+    def api_engineering_hq_context(request: Request) -> JSONResponse:
+        resp = service.engineering_hq_context(_query_dict(request))
+        return JSONResponse(status_code=resp.status, content=resp.body)
+
+    @app.get("/api/engineering/whatif")
+    def api_engineering_whatif(request: Request) -> JSONResponse:
+        resp = service.engineering_whatif(_query_dict(request))
+        return JSONResponse(status_code=resp.status, content=resp.body)
+
     @app.post("/api/sites/{site_id:path}/promote")
     async def api_promote_site(site_id: str, request: Request) -> JSONResponse:
         try:
