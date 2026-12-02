@@ -5,6 +5,7 @@
  */
 
 import { onLangChange, t } from './i18n.js';
+import { basinShort } from './passport.js';
 
 const SCENARIOS = [
   { id: 'normal', key: 'twin.scenario_normal' },
@@ -101,39 +102,15 @@ async function renderPassportTwinTab(container, passport) {
       return;
     }
 
+    // The single Promote action lives in the passport's sticky footer.
     container.innerHTML = `
       <div class="twin-card">
         <div class="twin-status-row">
           <span class="twin-pill muted">${t('twin.status_not_promoted')}</span>
         </div>
         <p class="twin-desc">${t('twin.promote_desc')}</p>
-        <button class="action-btn primary twin-promote-btn" id="btn-promote-twin" type="button">
-          ${t('twin.promote_btn')}
-        </button>
-        <div class="twin-feedback" id="twin-promote-feedback"></div>
       </div>
     `;
-
-    const btn = container.querySelector('#btn-promote-twin');
-    const feedback = container.querySelector('#twin-promote-feedback');
-    btn?.addEventListener('click', async () => {
-      btn.disabled = true;
-      feedback.textContent = t('twin.promoting');
-      feedback.className = 'twin-feedback';
-      try {
-        const res = await apiJson(
-          `/api/sites/${encodeURIComponent(passport.site_id)}/promote`,
-          { method: 'POST', body: JSON.stringify({ scenario_mode: 'normal' }) }
-        );
-        passport.thing_id = res.thing_id;
-        passport.twin = { thing_id: res.thing_id, promoted: true };
-        await renderPassportTwinTab(container, passport);
-      } catch (err) {
-        btn.disabled = false;
-        feedback.textContent = err.message;
-        feedback.className = 'twin-feedback error';
-      }
-    });
     return;
   }
 
@@ -189,7 +166,7 @@ async function renderPassportTwinTab(container, passport) {
       </div>
 
       <div class="twin-links">
-        ${links.grafana_dashboard ? `<a class="action-btn primary" href="${esc(links.grafana_dashboard)}" target="_blank" rel="noopener">${t('twin.open_grafana')}</a>` : ''}
+        ${links.grafana_dashboard ? `<a class="action-btn" href="${esc(links.grafana_dashboard)}" target="_blank" rel="noopener">${t('twin.open_grafana')}</a>` : ''}
         ${links.openegiz_twin ? `<a class="action-btn" href="${esc(links.openegiz_twin)}" target="_blank" rel="noopener">${t('twin.open_app')}</a>` : ''}
       </div>
     </div>
@@ -236,11 +213,8 @@ async function renderTwinsWorkspace(container) {
     <div class="ext-card twin-workspace-card">
       <div class="twin-workspace-head">
         <div>
-          <h2>${t('twin.workspace_title')}</h2>
+          <h1 class="ws-title">${t('twin.workspace_title')}</h1>
           <p class="twin-desc">${t('twin.workspace_subtitle')}</p>
-        </div>
-        <div class="twin-workspace-actions">
-          <button type="button" class="action-btn" id="btn-twins-ws-refresh">${t('twin.refresh_btn')}</button>
         </div>
       </div>
       <div class="twin-loading">${t('twin.loading_telemetry')}</div>
@@ -261,11 +235,15 @@ async function renderTwinsWorkspace(container) {
     ? twins
         .map((tw) => {
           const tel = tw.telemetry || {};
-          const basinText = tw.basin_code ? t(`basin.${tw.basin_code}`) : t('status.missing');
-          const kindText =
-            tw.kind === 'existing_plant'
-              ? t('passport.existing_badge')
-              : t('passport.candidate_badge');
+          const basinText = tw.basin_code ? basinShort(tw.basin_code) : t('status.missing');
+          const isPlant = tw.kind === 'existing_plant';
+          const kindText = isPlant ? t('passport.existing_badge') : t('passport.candidate_badge');
+          const title = isPlant
+            ? tw.name || tw.thing_id
+            : t('passport.site_title', {
+                basin: basinShort(tw.basin_code),
+                mw: Number(tw.power_mw ?? tel.power_mw?.value ?? 0).toFixed(1),
+              });
           const options = SCENARIOS.map(
             (s) =>
               `<option value="${s.id}"${s.id === (tw.scenario_mode || 'normal') ? ' selected' : ''}>${t(s.key)}</option>`
@@ -273,38 +251,39 @@ async function renderTwinsWorkspace(container) {
           return `
             <tr>
               <td>
-                <div class="twin-row-name">${esc(tw.name || tw.thing_id)}</div>
-                <code class="twin-id-code">${esc(tw.thing_id)}</code>
+                <div class="twin-row-name">${esc(title)}</div>
+                <div class="twin-row-meta">${esc(kindText)} · ${esc(basinText)}</div>
+                <button type="button" class="id-chip twin-copy-id" translate="no" title="${esc(t('passport.copy_id'))}" data-copy="${esc(tw.thing_id)}">${esc(tw.thing_id)}</button>
               </td>
-              <td>${esc(kindText)}</td>
-              <td>${esc(basinText)}</td>
               <td class="num">${fmtNum(tel.power_mw, 2)} ${t('unit.mw')}</td>
               <td class="num">${fmtNum(tel.discharge_m3s, 2)} ${t('unit.m3s')}</td>
               <td>${ecoFlowHtml(tel.eco_flow_ok)}</td>
               <td>
-                <select class="survey-select twin-inline-scenario" data-thing-id="${esc(tw.thing_id)}" data-catalog-id="${esc(tw.catalog_id || '')}">
+                <select class="survey-select twin-inline-scenario" aria-label="${esc(t('twin.scenario_title'))}" data-thing-id="${esc(tw.thing_id)}" data-catalog-id="${esc(tw.catalog_id || '')}">
                   ${options}
                 </select>
               </td>
-              <td class="twin-row-links">
-                ${tw.links?.grafana_dashboard ? `<a class="text-btn" href="${esc(tw.links.grafana_dashboard)}" target="_blank" rel="noopener">${t('twin.grafana_short')}</a>` : ''}
-                ${tw.links?.openegiz_twin ? `<a class="text-btn" href="${esc(tw.links.openegiz_twin)}" target="_blank" rel="noopener">${t('twin.app_short')}</a>` : ''}
+              <td>
+                <div class="twin-row-links">
+                  ${tw.catalog_id ? `<button type="button" class="text-btn strong twin-view-atlas" data-kind="${esc(tw.kind)}" data-catalog-id="${esc(tw.catalog_id)}">${t('twin.view_on_atlas')}</button>` : ''}
+                  ${tw.links?.grafana_dashboard ? `<a class="link-btn" href="${esc(tw.links.grafana_dashboard)}" target="_blank" rel="noopener">${t('twin.grafana_short')}</a>` : ''}
+                  ${tw.links?.openegiz_twin ? `<a class="link-btn" href="${esc(tw.links.openegiz_twin)}" target="_blank" rel="noopener">${t('twin.app_short')}</a>` : ''}
+                </div>
               </td>
             </tr>
           `;
         })
         .join('')
-    : `<tr><td colspan="8" class="twin-empty">${t('twin.empty_portfolio')}</td></tr>`;
+    : `<tr><td colspan="6" class="twin-empty">${t('twin.empty_portfolio')}</td></tr>`;
 
   container.innerHTML = `
     <div class="ext-card twin-workspace-card">
       <div class="twin-workspace-head">
         <div>
-          <h2>${t('twin.workspace_title')} (${twins.length})</h2>
+          <h1 class="ws-title">${t('twin.workspace_title')} <span class="ws-count">${twins.length}</span></h1>
           <p class="twin-desc">${t('twin.workspace_subtitle')}</p>
         </div>
         <div class="twin-workspace-actions">
-          ${globalLinks.grafana_dashboard ? `<a class="action-btn primary" href="${esc(globalLinks.grafana_dashboard)}" target="_blank" rel="noopener">${t('twin.open_grafana')}</a>` : ''}
           ${globalLinks.openegiz_twins_list ? `<a class="action-btn" href="${esc(globalLinks.openegiz_twins_list)}" target="_blank" rel="noopener">${t('twin.open_app')}</a>` : ''}
           <button type="button" class="action-btn" id="btn-twins-ws-refresh">${t('twin.refresh_btn')}</button>
         </div>
@@ -314,14 +293,12 @@ async function renderTwinsWorkspace(container) {
         <table class="twin-table">
           <thead>
             <tr>
-              <th>${t('twin.col_twin')}</th>
-              <th>${t('twin.col_kind')}</th>
-              <th>${t('twin.col_basin')}</th>
-              <th>${t('twin.tel_power')}</th>
-              <th>${t('twin.tel_discharge')}</th>
-              <th>${t('twin.tel_eco_flow')}</th>
-              <th>${t('twin.scenario_title')}</th>
-              <th>${t('twin.col_links')}</th>
+              <th scope="col">${t('twin.col_twin')}</th>
+              <th scope="col">${t('twin.tel_power')}</th>
+              <th scope="col">${t('twin.tel_discharge')}</th>
+              <th scope="col">${t('twin.tel_eco_flow')}</th>
+              <th scope="col">${t('twin.scenario_title')}</th>
+              <th scope="col">${t('twin.col_links')}</th>
             </tr>
           </thead>
           <tbody>${rowsHtml}</tbody>
@@ -332,6 +309,29 @@ async function renderTwinsWorkspace(container) {
 
   container.querySelector('#btn-twins-ws-refresh')?.addEventListener('click', () => {
     renderTwinsWorkspace(container);
+  });
+
+  container.querySelectorAll('.twin-view-atlas').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const portal = window.HydroPortal;
+      if (!portal) return;
+      portal.showView('atlas');
+      if (btn.dataset.kind === 'existing_plant') portal.selectPlant(btn.dataset.catalogId);
+      else portal.selectSite(btn.dataset.catalogId);
+    });
+  });
+
+  container.querySelectorAll('.twin-copy-id').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText(btn.dataset.copy);
+        btn.classList.add('copied');
+        btn.setAttribute('data-copied', t('passport.copied'));
+        window.setTimeout(() => btn.classList.remove('copied'), 1200);
+      } catch {
+        // Clipboard unavailable (insecure origin); the ID text stays selectable.
+      }
+    });
   });
 
   container.querySelectorAll('.twin-inline-scenario').forEach((sel) => {

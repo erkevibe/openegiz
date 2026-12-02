@@ -158,7 +158,7 @@ export class HydroHqChart {
         x: xOf(lq).toFixed(1),
         y: yOf(lh).toFixed(1),
         fill: env.color,
-        'font-size': 9.5,
+        'font-size': 10.5,
         'font-weight': 700,
         'font-family': 'IBM Plex Mono, monospace',
         'text-anchor': 'middle',
@@ -184,8 +184,8 @@ export class HydroHqChart {
       const tx = svgEl('text', {
         x,
         y: pad.top + plotH + 12,
-        fill: '#4a5863',
-        'font-size': 8.5,
+        fill: '#3d4a55',
+        'font-size': 10,
         'font-family': 'IBM Plex Mono, monospace',
         'text-anchor': 'middle',
       });
@@ -209,8 +209,8 @@ export class HydroHqChart {
       const ty = svgEl('text', {
         x: pad.left - 5,
         y: y + 3,
-        fill: '#4a5863',
-        'font-size': 8.5,
+        fill: '#3d4a55',
+        'font-size': 10,
         'font-family': 'IBM Plex Mono, monospace',
         'text-anchor': 'end',
       });
@@ -223,7 +223,7 @@ export class HydroHqChart {
       x: pad.left + plotW * 0.5,
       y: H - 5,
       fill: '#172026',
-      'font-size': 9,
+      'font-size': 10.5,
       'font-weight': 600,
       'text-anchor': 'middle',
     });
@@ -234,7 +234,7 @@ export class HydroHqChart {
       x: 11,
       y: pad.top + plotH * 0.5,
       fill: '#172026',
-      'font-size': 9,
+      'font-size': 10.5,
       'font-weight': 600,
       'text-anchor': 'middle',
       transform: `rotate(-90 11 ${(pad.top + plotH * 0.5).toFixed(1)})`,

@@ -3,90 +3,71 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>OpenEgiz Hydro — Vertical Water</title>
+  <meta name="theme-color" content="#fafbfd" />
+  <title>OpenEgiz Hydro — Kazakhstan Hydropower Atlas</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 22 22'%3E%3Crect x='1' y='1' width='20' height='20' fill='%23f4f6f7' stroke='%23184E77' stroke-width='1.5'/%3E%3Cpath d='M4 6H10V11H15V16H18' fill='none' stroke='%23C84B31' stroke-width='2'/%3E%3Cpath d='M4 17C7 14 11 13 18 17' fill='none' stroke='%23184E77' stroke-width='1.6'/%3E%3C/svg%3E" />
   <link rel="stylesheet" href="/vendor/maplibre-gl.css" />
   <link rel="stylesheet" href="/styles.css" />
 </head>
 <body>
   <div class="portal-shell">
-    <!-- Top Precision Drafting Header -->
+    <!-- Single-row header: brand, three views, language -->
     <header class="top-bar">
       <div class="brand-block">
-        <div class="brand-mark" aria-hidden="true">
-          <svg width="22" height="22" viewBox="0 0 22 22" fill="none">
-            <rect x="1" y="1" width="20" height="20" stroke="#184E77" stroke-width="1.5" />
-            <path d="M4 6H10V11H15V16H18" stroke="#C84B31" stroke-width="1.8" />
-            <path d="M4 17C7 14 11 13 18 17" stroke="#184E77" stroke-width="1.4" />
-          </svg>
-        </div>
-        <div>
-          <div class="brand-title" data-i18n="app.brand">OpenEgiz Hydro</div>
-          <div class="brand-subtitle" data-i18n="app.subtitle">Kazakhstan Hydropower Atlas &amp; Cascade Drafting Instrument</div>
-        </div>
+        <svg class="brand-mark" width="22" height="22" viewBox="0 0 22 22" fill="none" aria-hidden="true">
+          <rect x="1" y="1" width="20" height="20" stroke="#184E77" stroke-width="1.5" />
+          <path d="M4 6H10V11H15V16H18" stroke="#C84B31" stroke-width="1.8" />
+          <path d="M4 17C7 14 11 13 18 17" stroke="#184E77" stroke-width="1.4" />
+        </svg>
+        <span class="brand-title" translate="no" data-i18n="app.brand">OpenEgiz Hydro</span>
       </div>
 
-      <nav class="top-nav" aria-label="Primary Views">
-        <button class="nav-btn active" data-view="atlas" data-i18n="nav.atlas">3D Atlas &amp; Profile</button>
-        <button class="nav-btn" data-view="validation" data-i18n="nav.validation">68-Plant Validation</button>
-        <button class="nav-btn" data-view="twins" data-i18n="nav.twins">OpenEgiz Twins</button>
+      <nav class="top-nav" aria-label="Views">
+        <button type="button" class="nav-btn active" data-view="atlas" aria-current="page" data-i18n="nav.atlas">Atlas</button>
+        <button type="button" class="nav-btn" data-view="validation" data-i18n="nav.validation">Validation</button>
+        <button type="button" class="nav-btn" data-view="twins" data-i18n="nav.twins">Twins</button>
       </nav>
 
-      <div class="profile-switcher" role="group" aria-label="Optimization Profile">
-        <span class="profile-switcher-label" data-i18n="profile.label">Optimization Profile</span>
-        <div class="segmented-control">
-          <button class="seg-btn active" data-profile="max_sustainable_energy" data-i18n="profile.max_sustainable_energy">Max Sustainable Energy</button>
-          <button class="seg-btn" data-profile="min_lcoe" data-i18n="profile.min_lcoe">Minimum LCOE</button>
-          <button class="seg-btn" data-profile="strict_boku_sustainable" data-i18n="profile.strict_boku_sustainable">Strict BOKU Sustainable</button>
-        </div>
-      </div>
-
-      <div class="header-right">
-        <div class="tile-mode-badge" id="tile-mode-badge" data-i18n="stats.tiles_fallback">Standalone SQLite</div>
-        <div class="lang-switcher" role="group" aria-label="Language">
-          <button class="lang-btn active" data-lang="en" data-i18n="lang.en">EN</button>
-          <button class="lang-btn" data-lang="kz" data-i18n="lang.kz">ҚАЗ</button>
-        </div>
+      <div class="lang-switcher" role="group" aria-label="Language">
+        <button type="button" class="lang-btn active" data-lang="en" aria-pressed="true" data-i18n="lang.en">EN</button>
+        <button type="button" class="lang-btn" data-lang="kz" aria-pressed="false" data-i18n="lang.kz">ҚАЗ</button>
       </div>
     </header>
 
-    <!-- KPI Telemetry Strip -->
-    <div class="kpi-strip">
-      <div class="kpi-cell">
-        <span class="kpi-label" data-i18n="stats.segments">River Segments</span>
-        <span class="kpi-value" id="kpi-segments">—</span>
-      </div>
-      <div class="kpi-cell">
-        <span class="kpi-label" data-i18n="stats.matching_sites">Matching Sites</span>
-        <span class="kpi-value" id="kpi-sites">—</span>
-      </div>
-      <div class="kpi-cell">
-        <span class="kpi-label" data-i18n="stats.total_power">Total Capacity</span>
-        <span class="kpi-value accent-copper" id="kpi-power">—</span>
-      </div>
-      <div class="kpi-cell">
-        <span class="kpi-label" data-i18n="stats.total_energy">Annual Generation</span>
-        <span class="kpi-value accent-blue" id="kpi-energy">—</span>
-      </div>
-      <div class="kpi-cell">
-        <span class="kpi-label" data-i18n="stats.existing_plants">Existing Plants</span>
-        <span class="kpi-value" id="kpi-plants">—</span>
-      </div>
-    </div>
+    <!-- Atlas: full-bleed map with floating, on-demand layers -->
+    <main class="atlas-view" id="view-atlas">
+      <div id="map-canvas" class="map-canvas"></div>
 
-    <!-- Main Drafting Workspace -->
-    <div class="workspace" id="view-atlas">
-      <!-- Left Survey Filter Rail -->
-      <aside class="filter-rail">
-        <div class="rail-header">
-          <h2 class="rail-title" data-i18n="filter.title">Survey Filters</h2>
-          <button class="text-btn" id="btn-reset-filters" data-i18n="filter.reset">Reset</button>
+      <!-- Layer 0 · top-left control pill -->
+      <div class="map-toolbar float-surface">
+        <button type="button" class="pill-btn" id="btn-filters" aria-expanded="false" aria-controls="filter-sheet">
+          <span data-i18n="filter.title">Filters</span>
+          <span class="pill-count hidden" id="filter-count"></span>
+          <svg class="chev" width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><path d="M2 3.5 5 6.5 8 3.5" fill="none" stroke="currentColor" stroke-width="1.5" /></svg>
+        </button>
+        <span class="toolbar-sep" aria-hidden="true"></span>
+        <label class="objective-field">
+          <span class="objective-prefix" data-i18n="profile.prefix">Objective</span>
+          <select id="filter-profile" class="objective-select">
+            <option value="max_sustainable_energy" data-i18n="profile.max_sustainable_energy">Max Sustainable Energy</option>
+            <option value="min_lcoe" data-i18n="profile.min_lcoe">Minimum LCOE</option>
+            <option value="strict_boku_sustainable" data-i18n="profile.strict_boku_sustainable">Strict BOKU Sustainable</option>
+          </select>
+        </label>
+      </div>
+
+      <!-- Layer 1 · filter sheet (on demand) -->
+      <aside class="filter-sheet float-surface hidden" id="filter-sheet" aria-labelledby="filter-sheet-title">
+        <div class="sheet-head">
+          <h2 class="sheet-title" id="filter-sheet-title" data-i18n="filter.sheet_title">Filter Candidate Sites</h2>
+          <button type="button" class="icon-btn" id="btn-close-filters" aria-label="Close filters" data-i18n-aria="filter.close">
+            <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 2l8 8M10 2l-8 8" stroke="currentColor" stroke-width="1.6" /></svg>
+          </button>
         </div>
-
-        <div class="filter-body">
+        <div class="sheet-body">
           <label class="field-group">
-            <span class="field-label" data-i18n="filter.basin">Hydrographic Basin</span>
-            <select id="filter-basin" class="survey-select">
+            <span class="field-label" data-i18n="filter.basin">Basin</span>
+            <select id="filter-basin" class="survey-select" name="basin">
               <option value="" data-i18n="filter.basin_all">All Kazakhstan Basins</option>
               <option value="ili_balkhash" data-i18n="basin.ili_balkhash">Ili–Balkhash</option>
               <option value="irtysh" data-i18n="basin.irtysh">Irtysh</option>
@@ -100,28 +81,28 @@
           <div class="field-row-2">
             <label class="field-group">
               <span class="field-label" data-i18n="filter.min_power">Min Capacity (MW)</span>
-              <input id="filter-min-power" class="survey-input" type="number" min="0" step="1" placeholder="0" />
+              <input id="filter-min-power" class="survey-input" name="min_power_mw" type="number" inputmode="decimal" min="0" step="1" placeholder="0" autocomplete="off" />
             </label>
             <label class="field-group">
               <span class="field-label" data-i18n="filter.max_lcoe">LCOE Ceiling (USD/MWh)</span>
-              <input id="filter-max-lcoe" class="survey-input" type="number" min="10" step="5" placeholder="250" />
+              <input id="filter-max-lcoe" class="survey-input" name="max_lcoe" type="number" inputmode="decimal" min="10" step="5" placeholder="250" autocomplete="off" />
             </label>
           </div>
 
           <div class="field-row-2">
             <label class="field-group">
               <span class="field-label" data-i18n="filter.min_head">Min Net Head (m)</span>
-              <input id="filter-min-head" class="survey-input" type="number" min="0" step="5" placeholder="0" />
+              <input id="filter-min-head" class="survey-input" name="min_head_m" type="number" inputmode="decimal" min="0" step="5" placeholder="0" autocomplete="off" />
             </label>
             <label class="field-group">
               <span class="field-label" data-i18n="filter.max_head">Max Net Head (m)</span>
-              <input id="filter-max-head" class="survey-input" type="number" min="0" step="10" placeholder="1000" />
+              <input id="filter-max-head" class="survey-input" name="max_head_m" type="number" inputmode="decimal" min="0" step="10" placeholder="1000" autocomplete="off" />
             </label>
           </div>
 
           <label class="field-group">
-            <span class="field-label" data-i18n="filter.risk_class">Hazard / Risk Class</span>
-            <select id="filter-risk" class="survey-select">
+            <span class="field-label" data-i18n="filter.risk_class">Risk Class</span>
+            <select id="filter-risk" class="survey-select" name="risk_class">
               <option value="" data-i18n="filter.risk_all">All Risk Classes</option>
               <option value="low" data-i18n="filter.risk_low">Low Risk</option>
               <option value="medium" data-i18n="filter.risk_medium">Medium Risk</option>
@@ -131,160 +112,169 @@
 
           <label class="field-group">
             <span class="field-label" data-i18n="filter.swot_visibility">SWOT Visibility</span>
-            <select id="filter-swot-visibility" class="survey-select">
+            <select id="filter-swot-visibility" class="survey-select" name="swot_visibility">
               <option value="" data-i18n="filter.swot_all">All Sites</option>
               <option value="observed" data-i18n="filter.swot_observed">NASA SWOT Observed</option>
               <option value="blind_zone" data-i18n="filter.swot_blind_zone">SWOT Blind Zone</option>
             </select>
           </label>
-
-          <div class="toggle-stack">
-            <label class="checkbox-row">
-              <input id="filter-strict" type="checkbox" />
-              <span data-i18n="filter.strict_boku">Strict BOKU Sustainability Only</span>
-            </label>
-            <label class="checkbox-row">
-              <input id="toggle-existing" type="checkbox" checked />
-              <span data-i18n="filter.show_existing">Show Existing Plants</span>
-            </label>
-            <label class="checkbox-row">
-              <input id="toggle-curtains" type="checkbox" checked />
-              <span data-i18n="filter.show_curtains">Show 3D Head Curtains</span>
-            </label>
-            <label class="checkbox-row">
-              <input id="toggle-swot-reaches" type="checkbox" checked />
-              <span data-i18n="swot.show_reaches">Show NASA SWOT Reaches</span>
-            </label>
-            <label class="checkbox-row">
-              <input id="toggle-blind-zones" type="checkbox" checked />
-              <span data-i18n="swot.show_blind_zones">Show SWOT Blind Zones</span>
-            </label>
-          </div>
-
-          <div class="backbone-section">
-            <div class="section-kicker" data-i18n="filter.top_backbones">Top River Backbones</div>
-            <div id="backbone-list" class="backbone-list"></div>
-          </div>
+        </div>
+        <div class="sheet-foot">
+          <button type="button" class="text-btn" id="btn-reset-filters" data-i18n="filter.reset">Reset</button>
         </div>
       </aside>
 
-      <!-- Center Two-Plane Instrument: Upper 3D Terrain Map + Permanent Lower CAD Profile -->
-      <main class="drafting-column">
-        <section class="map-plane">
-          <div id="map-canvas" class="map-canvas"></div>
+      <!-- Layer 0 · top-right camera cluster -->
+      <div class="camera-cluster">
+        <div class="seg float-surface" role="group" aria-label="Camera" data-i18n-aria="camera.group">
+          <button type="button" class="seg-btn" id="btn-cam-2d" aria-pressed="false" data-i18n="camera.mode_2d">2D</button>
+          <button type="button" class="seg-btn active" id="btn-cam-3d" aria-pressed="true" data-i18n="camera.mode_3d">3D</button>
+        </div>
+        <div class="seg float-surface camera-presets" role="group" aria-label="Regions" data-i18n-aria="camera.regions">
+          <button type="button" class="seg-btn" id="btn-cam-kz" data-i18n="camera.kazakhstan">KZ</button>
+          <button type="button" class="seg-btn" id="btn-cam-tianshan" data-i18n="camera.tianshan">Tian Shan</button>
+          <button type="button" class="seg-btn" id="btn-cam-altai" data-i18n="camera.altai">Altai</button>
+        </div>
+        <div class="seg seg-vertical float-surface" role="group" aria-label="Zoom" data-i18n-aria="camera.zoom">
+          <button type="button" class="seg-btn icon" id="btn-zoom-in" aria-label="Zoom in" data-i18n-aria="camera.zoom_in">
+            <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M6 1v10M1 6h10" stroke="currentColor" stroke-width="1.6" /></svg>
+          </button>
+          <button type="button" class="seg-btn icon" id="btn-zoom-out" aria-label="Zoom out" data-i18n-aria="camera.zoom_out">
+            <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M1 6h10" stroke="currentColor" stroke-width="1.6" /></svg>
+          </button>
+        </div>
+      </div>
 
-          <!-- Camera & Relief Controls -->
-          <div class="map-controls">
-            <button class="ctrl-btn" id="btn-cam-2d" data-i18n="camera.mode_2d">2D</button>
-            <button class="ctrl-btn active" id="btn-cam-3d" data-i18n="camera.mode_3d">3D</button>
-            <span class="ctrl-sep"></span>
-            <button class="ctrl-btn" id="btn-cam-kz" data-i18n="camera.kazakhstan">Kazakhstan</button>
-            <button class="ctrl-btn" id="btn-cam-tianshan" data-i18n="camera.tianshan">Tian Shan</button>
-            <button class="ctrl-btn" id="btn-cam-altai" data-i18n="camera.altai">Altai</button>
-          </div>
+      <!-- Layer 0 · bottom-left summary + Top Rivers quick-jump -->
+      <div class="map-summary">
+        <div class="rivers-popover float-surface hidden" id="rivers-popover" aria-labelledby="rivers-popover-title">
+          <div class="popover-title" id="rivers-popover-title" data-i18n="filter.top_backbones">Top Rivers</div>
+          <div id="backbone-list" class="backbone-list"></div>
+        </div>
+        <div class="summary-pill float-surface">
+          <span class="summary-line" id="atlas-summary" aria-live="polite">—</span>
+          <span class="toolbar-sep" aria-hidden="true"></span>
+          <button type="button" class="pill-btn" id="btn-rivers" aria-expanded="false" aria-controls="rivers-popover">
+            <span data-i18n="filter.top_backbones">Top Rivers</span>
+            <svg class="chev" width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><path d="M2 6.5 5 3.5 8 6.5" fill="none" stroke="currentColor" stroke-width="1.5" /></svg>
+          </button>
+        </div>
+      </div>
 
-          <!-- Crisp Hydrographic Legend -->
-          <div class="map-legend">
-            <div class="legend-heading" data-i18n="legend.title">Hydrographic Legend</div>
-            <div class="legend-item">
-              <span class="swatch swatch-river"></span>
-              <span data-i18n="legend.rivers">River Segments (width ∝ Q)</span>
-            </div>
-            <div class="legend-item">
-              <span class="swatch swatch-curtain"></span>
-              <span data-i18n="legend.curtains">3D Head Curtains (height ∝ H)</span>
-            </div>
-            <div class="legend-item">
-              <span class="swatch swatch-cascade"></span>
-              <span data-i18n="legend.cascades">Candidate Cascade Diversion</span>
-            </div>
-            <div class="legend-item">
-              <span class="swatch swatch-plant"></span>
-              <span data-i18n="legend.existing_plants">Existing Plants (HP:CA)</span>
-            </div>
-            <div class="legend-item">
-              <span class="swatch swatch-excluded"></span>
-              <span data-i18n="legend.excluded">Excluded No-Go / Lake / Glacier / HP Zone</span>
-            </div>
-            <div class="legend-item">
-              <span class="swatch swatch-swot"></span>
-              <span data-i18n="swot.legend_reaches">NASA SWOT Observed Reaches</span>
-            </div>
-            <div class="legend-item">
-              <span class="swatch swatch-blind-zone"></span>
-              <span data-i18n="swot.legend_blind_zones">SWOT Blind Zone (Mountain Rim)</span>
-            </div>
-          </div>
-        </section>
+      <!-- Layer 0 · bottom-right Layers & Legend -->
+      <div class="map-layers">
+        <div class="layers-popover float-surface hidden" id="layers-popover" aria-labelledby="layers-popover-title">
+          <div class="popover-title" id="layers-popover-title" data-i18n="legend.title">Map Layers</div>
+          <label class="layer-row">
+            <input id="toggle-rivers" type="checkbox" checked />
+            <span class="swatch swatch-river" aria-hidden="true"></span>
+            <span data-i18n="legend.rivers">Rivers (width ∝ discharge)</span>
+          </label>
+          <label class="layer-row">
+            <input id="toggle-cascades" type="checkbox" checked />
+            <span class="swatch swatch-cascade" aria-hidden="true"></span>
+            <span data-i18n="legend.cascades">Candidate cascade diversions</span>
+          </label>
+          <label class="layer-row">
+            <input id="toggle-curtains" type="checkbox" checked />
+            <span class="swatch swatch-curtain" aria-hidden="true"></span>
+            <span data-i18n="legend.curtains">3D head curtains (height ∝ head)</span>
+          </label>
+          <label class="layer-row">
+            <input id="toggle-existing" type="checkbox" checked />
+            <span class="swatch swatch-plant" aria-hidden="true"></span>
+            <span data-i18n="legend.existing_plants">Existing plants</span>
+          </label>
+          <div class="layer-divider" aria-hidden="true"></div>
+          <label class="layer-row">
+            <input id="toggle-excluded" type="checkbox" />
+            <span class="swatch swatch-excluded" aria-hidden="true"></span>
+            <span data-i18n="legend.excluded">No-go reaches (lake, glacier, protected, existing HP)</span>
+          </label>
+          <label class="layer-row">
+            <input id="toggle-swot-reaches" type="checkbox" />
+            <span class="swatch swatch-swot" aria-hidden="true"></span>
+            <span data-i18n="swot.legend_reaches">NASA SWOT observed reaches</span>
+          </label>
+          <label class="layer-row">
+            <input id="toggle-blind-zones" type="checkbox" />
+            <span class="swatch swatch-blind-zone" aria-hidden="true"></span>
+            <span data-i18n="swot.legend_blind_zones">SWOT blind zones (mountain rim)</span>
+          </label>
+        </div>
+        <button type="button" class="pill-btn float-surface" id="btn-layers" aria-expanded="false" aria-controls="layers-popover">
+          <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M7 1.5 13 4.5 7 7.5 1 4.5Z M1 7.2l6 3 6-3 M1 9.9l6 3 6-3" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round" /></svg>
+          <span data-i18n="legend.button">Layers</span>
+          <svg class="chev" width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><path d="M2 6.5 5 3.5 8 6.5" fill="none" stroke="currentColor" stroke-width="1.5" /></svg>
+        </button>
+      </div>
 
-        <!-- Permanent Lower CAD Longitudinal River Profile -->
-        <section class="cad-plane" id="cad-plane">
-          <div class="cad-header">
-            <div class="cad-title-group">
-              <span class="cad-title" data-i18n="cad.title">CAD Longitudinal River Profile</span>
-              <span class="cad-meta" id="cad-backbone-meta"></span>
-            </div>
-            <div class="cad-readout" id="cad-readout" data-i18n="cad.hover_hint">
-              Hover profile to sync map marker · Click any cascade step to fly to gorge
-            </div>
+      <!-- Layer 2 · on-demand longitudinal river profile drawer -->
+      <section class="cad-drawer hidden" id="cad-plane" aria-labelledby="cad-title">
+        <div class="cad-header">
+          <div class="cad-title-group">
+            <h2 class="cad-title" id="cad-title" data-i18n="cad.title">River Profile</h2>
+            <span class="cad-meta" id="cad-backbone-meta"></span>
           </div>
-          <div class="cad-viewport" id="cad-viewport">
-            <svg id="cad-svg" class="cad-svg" preserveAspectRatio="none"></svg>
-          </div>
-        </section>
-      </main>
+          <div class="cad-readout" id="cad-readout" aria-live="polite" data-i18n="cad.hover_hint">Hover to locate on the map · Click a cascade step to open it</div>
+          <button type="button" class="icon-btn" id="btn-close-cad" aria-label="Close river profile" data-i18n-aria="cad.close">
+            <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 2l8 8M10 2l-8 8" stroke="currentColor" stroke-width="1.6" /></svg>
+          </button>
+        </div>
+        <div class="cad-viewport" id="cad-viewport">
+          <svg id="cad-svg" class="cad-svg" preserveAspectRatio="none" role="img" aria-labelledby="cad-title"></svg>
+        </div>
+      </section>
 
-      <!-- Right Slide-Over Site Passport Drawer -->
-      <aside class="passport-drawer hidden" id="passport-drawer" aria-label="Site Passport">
+      <!-- Layer 2 · Site Passport inspector -->
+      <aside class="passport-drawer hidden" id="passport-drawer" aria-labelledby="passport-title">
         <div class="passport-header">
-          <div>
+          <div class="passport-head-row">
             <span class="passport-badge" id="passport-badge"></span>
-            <h2 class="passport-title" id="passport-title">—</h2>
+            <button type="button" class="icon-btn" id="btn-close-passport" aria-label="Close" data-i18n-aria="passport.close">
+              <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 2l8 8M10 2l-8 8" stroke="currentColor" stroke-width="1.6" /></svg>
+            </button>
           </div>
-          <button class="text-btn" id="btn-close-passport" data-i18n="passport.close">Close</button>
+          <h2 class="passport-title" id="passport-title">—</h2>
+          <p class="passport-subtitle" id="passport-subtitle"></p>
+          <button type="button" class="id-chip" id="passport-id" translate="no" title="Copy ID" data-i18n-title="passport.copy_id"></button>
         </div>
 
-        <div class="passport-actions">
-          <button class="action-btn primary" id="btn-passport-fly" data-i18n="passport.fly_to">Fly to Gorge</button>
-          <button class="action-btn" id="btn-passport-backbone" data-i18n="passport.open_backbone">Inspect Backbone</button>
-        </div>
+        <div class="passport-kpis" id="passport-kpis"></div>
+        <div class="passport-badges" id="passport-badges"></div>
 
-        <div class="passport-tabs" role="tablist">
-          <button class="tab-btn active" data-tab="core" data-i18n="passport.tab_core">Core Passport</button>
-          <button class="tab-btn" data-tab="cutaway" data-i18n="passport.tab_cutaway">3D Cutaway &amp; What-If</button>
-          <button class="tab-btn" data-tab="swot" data-i18n="passport.tab_swot">SWOT &amp; Validation</button>
-          <button class="tab-btn" data-tab="twin" data-i18n="passport.tab_twin">OpenEgiz Twin</button>
+        <div class="passport-tabs" role="tablist" aria-label="Site Passport" data-i18n-aria="passport.tabs_label">
+          <button type="button" class="tab-btn active" role="tab" aria-selected="true" aria-controls="passport-panel-core" data-tab="core" data-i18n="passport.tab_core">Overview</button>
+          <button type="button" class="tab-btn" role="tab" aria-selected="false" aria-controls="passport-panel-cutaway" data-tab="cutaway" data-i18n="passport.tab_cutaway">3D Cutaway &amp; What-If</button>
+          <button type="button" class="tab-btn" role="tab" aria-selected="false" aria-controls="passport-panel-twin" data-tab="twin" data-i18n="passport.tab_twin">Digital Twin</button>
         </div>
 
         <div class="passport-body">
-          <div class="tab-panel active" id="passport-panel-core"></div>
-          <div class="tab-panel" id="passport-panel-cutaway" data-extension-slot="passport-cutaway">
-            <p class="ext-placeholder" data-i18n="ext.cutaway_placeholder"></p>
+          <div class="tab-panel active" role="tabpanel" id="passport-panel-core">
+            <div id="passport-core-content"></div>
+            <details class="spec-accordion" id="passport-swot-details">
+              <summary data-i18n="passport.section_swot">SWOT &amp; Validation</summary>
+              <div class="accordion-body" id="passport-panel-swot" data-extension-slot="passport-swot"></div>
+            </details>
           </div>
-          <div class="tab-panel" id="passport-panel-swot" data-extension-slot="passport-swot">
-            <p class="ext-placeholder" data-i18n="ext.swot_placeholder"></p>
+          <div class="tab-panel" role="tabpanel" id="passport-panel-cutaway" data-extension-slot="passport-cutaway"></div>
+          <div class="tab-panel" role="tabpanel" id="passport-panel-twin" data-extension-slot="passport-twin"></div>
+        </div>
+
+        <div class="passport-footer">
+          <div class="passport-secondary">
+            <button type="button" class="text-btn" id="btn-passport-fly" data-i18n="passport.fly_to">Focus on Map</button>
+            <button type="button" class="text-btn" id="btn-passport-backbone" aria-expanded="false" aria-controls="cad-plane" data-i18n="passport.open_backbone">River Profile</button>
           </div>
-          <div class="tab-panel" id="passport-panel-twin" data-extension-slot="passport-twin">
-            <p class="ext-placeholder" data-i18n="ext.twin_placeholder"></p>
-          </div>
+          <button type="button" class="action-btn primary" id="btn-passport-primary"></button>
+          <div class="passport-feedback" id="passport-feedback" aria-live="polite"></div>
         </div>
       </aside>
-    </div>
+    </main>
 
-    <!-- Extension Top-Level View Containers for #88 (Validation Lab) and #90 (Twins) -->
-    <section class="ext-workspace hidden" id="view-validation" data-extension-slot="view-validation">
-      <div class="ext-card">
-        <h2 data-i18n="nav.validation">68-Plant Validation</h2>
-        <p class="ext-placeholder" data-i18n="ext.view_placeholder"></p>
-      </div>
-    </section>
-
-    <section class="ext-workspace hidden" id="view-twins" data-extension-slot="view-twins">
-      <div class="ext-card">
-        <h2 data-i18n="nav.twins">OpenEgiz Twins</h2>
-        <p class="ext-placeholder" data-i18n="ext.view_placeholder"></p>
-      </div>
-    </section>
+    <!-- Secondary views (no Atlas chrome) -->
+    <section class="ext-workspace hidden" id="view-validation" data-extension-slot="view-validation"></section>
+    <section class="ext-workspace hidden" id="view-twins" data-extension-slot="view-twins"></section>
   </div>
 
   <script src="/vendor/maplibre-gl.js"></script>

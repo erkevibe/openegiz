@@ -239,8 +239,8 @@ export function renderHydrographSvg(container, result) {
     const lbl = svgEl('text', {
       x: pad.left - 4,
       y: y + 3,
-      fill: '#4a5863',
-      'font-size': 8,
+      fill: '#3d4a55',
+      'font-size': 10.5,
       'font-family': 'IBM Plex Mono, monospace',
       'text-anchor': 'end',
     });
@@ -302,8 +302,8 @@ export function renderHydrographSvg(container, result) {
     const mLbl = svgEl('text', {
       x: bx + barW * 0.5,
       y: pad.top + plotH + 12,
-      fill: '#4a5863',
-      'font-size': 7.5,
+      fill: '#3d4a55',
+      'font-size': 10,
       'font-family': 'IBM Plex Mono, monospace',
       'text-anchor': 'middle',
     });
@@ -329,7 +329,7 @@ export function renderHydrographSvg(container, result) {
     x: pad.left + plotW - 3,
     y: Math.max(pad.top + 9, ecoY - 3),
     fill: result.economics.eco_stress_months > 0 ? '#c84b31' : '#1f7a6e',
-    'font-size': 8,
+    'font-size': 10.5,
     'font-weight': 700,
     'font-family': 'IBM Plex Mono, monospace',
     'text-anchor': 'end',

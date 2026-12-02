@@ -18,6 +18,7 @@ export async function initI18n() {
   if (saved === 'en' || saved === 'kz') {
     currentLang = saved;
   }
+  document.documentElement.lang = currentLang === 'kz' ? 'kk' : 'en';
   applyTranslations();
   return currentLang;
 }
@@ -64,4 +65,15 @@ export function applyTranslations(root = document) {
       el.textContent = t(key);
     }
   });
+  root.querySelectorAll('[data-i18n-aria]').forEach((el) => {
+    el.setAttribute('aria-label', t(el.getAttribute('data-i18n-aria')));
+  });
+  root.querySelectorAll('[data-i18n-title]').forEach((el) => {
+    el.setAttribute('title', t(el.getAttribute('data-i18n-title')));
+  });
+}
+
+/** Plural-aware lookup: uses `${base}_one` for n === 1 and `${base}_many` otherwise. */
+export function tn(base, n, vars = {}) {
+  return t(Number(n) === 1 ? `${base}_one` : `${base}_many`, { n, ...vars });
 }

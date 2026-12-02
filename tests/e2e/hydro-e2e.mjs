@@ -2,20 +2,26 @@
 /**
  * Playwright headless browser E2E test suite for the OpenEgiz Hydro Portal (#91).
  *
- * Verifies against a live running Hydro Portal:
- *   1. Zero uncaught console or page errors on load; 3D MapLibre canvas + Martin
- *      MVT tiles + permanently visible lower CAD longitudinal river profile.
- *   2. SWOT Reaches and SWOT Blind Zone hatching toggles work cleanly.
- *   3. Clicking a Candidate Site opens the Site Passport, renders the interactive
- *      Three.js 3D gorge cutaway canvas, logarithmic H-Q chart, and 12-month
- *      What-If hydrograph; toggling Normal / Drought -30% / Wet +25% and moving
- *      economic sliders updates computed outputs live.
- *   4. Site Passport SWOT tab displays SWOT status / Blind Zone badge.
- *   5. 68-Plant Validation Lab displays benchmark metrics, scatter plots, and
- *      clickable plant entries that fly to the Existing Plant on the Atlas.
- *   6. EN <-> KZ language switcher translates visible UI chrome with zero raw
- *      translation keys.
- *   7. Saves deterministic screenshots to SCREENSHOT_DIR for visual QA.
+ * Verifies the canvas-first, progressive-disclosure Atlas against a live portal:
+ *   1. Load with zero console/page errors: single-row header (no KPI strip, no debug
+ *      badge), full-bleed MapLibre canvas, profile drawer / passport / filter sheet /
+ *      popovers all closed, calm default layers (SWOT + no-go off), >= 75% of the
+ *      1440x900 viewport left to the map.
+ *   2. Layers popover: legend rows are the layer toggles (SWOT reaches, blind zones).
+ *   3. Filter sheet: active-filter count badge, Reset.
+ *   4. Top Rivers popover -> river profile drawer with rounded ticks and correct
+ *      "N cascade step(s)" grammar; close button hides it.
+ *   5. Selecting a cascade step opens the Site Passport (human heading, raw ID chip,
+ *      4 KPI tiles incl. LCOE, sticky primary CTA) and auto-collapses the filter sheet;
+ *      >= 60% map with the passport open; River Profile toggles the drawer.
+ *   6. Passport tabs: 3D Cutaway & What-If (Three.js canvas, H-Q, hydrograph, live
+ *      What-If), Digital Twin, Overview SWOT & Validation accordion.
+ *   7. Validation view: no Atlas chrome, stats merged into scatter cards, residual
+ *      table above the fold, row click opens the plant on the Atlas.
+ *   8. Twins view: human titles, no stack prose, View on Atlas opens the passport.
+ *   9. EN <-> KZ switch with zero raw translation keys.
+ *  10. 1024x768: >= 55% map with the passport open; filter sheet collapses.
+ *  Screenshots go to SCREENSHOT_DIR for visual QA.
  */
 
 import fs from 'node:fs';
@@ -35,7 +41,41 @@ function assert(cond, msg) {
 }
 
 const RAW_I18N_KEY_RE =
-  /\b(?:app|nav|profile|stats|filter|basin|camera|legend|cad|passport|ext|cutaway|whatif|hq|swot|val|twin|status|unit|turbine)\.[a-z][a-z0-9_]+\b/;
+  /\b(?:app|nav|atlas|profile|stats|filter|basin|camera|legend|cad|passport|ext|cutaway|whatif|hq|swot|val|validation|twin|status|unit|turbine|field|engineering)\.[a-z][a-z0-9_]+\b/;
+
+// Floating chrome that covers the map; the rest of the viewport is unobstructed map.
+const MAP_OVERLAYS = [
+  '.top-bar',
+  '.map-toolbar',
+  '#filter-sheet',
+  '.camera-cluster',
+  '.summary-pill',
+  '#rivers-popover',
+  '#layers-popover',
+  '#btn-layers',
+  '#cad-plane',
+  '#passport-drawer',
+];
+
+async function unobstructedMapPct(page) {
+  return page.evaluate((selectors) => {
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    const rects = selectors
+      .flatMap((s) => [...document.querySelectorAll(s)])
+      .filter((el) => el.getClientRects().length > 0 && getComputedStyle(el).display !== 'none')
+      .map((el) => el.getBoundingClientRect());
+    let free = 0;
+    let total = 0;
+    for (let y = 2; y < vh; y += 6) {
+      for (let x = 2; x < vw; x += 6) {
+        total += 1;
+        if (!rects.some((r) => x >= r.left && x <= r.right && y >= r.top && y <= r.bottom)) free += 1;
+      }
+    }
+    return Math.round((free / total) * 1000) / 10;
+  }, MAP_OVERLAYS);
+}
 
 async function checkNoRawTranslationKeys(page, label) {
   const rawMatch = await page.evaluate((patternSrc) => {
@@ -58,75 +98,95 @@ async function checkNoRawTranslationKeys(page, label) {
   assert(!rawMatch, `${label}: zero raw translation keys${rawMatch ? ` (found ${rawMatch})` : ''}`);
 }
 
+const isHidden = (page, selector) =>
+  page.evaluate((sel) => {
+    const el = document.querySelector(sel);
+    return !el || el.classList.contains('hidden') || el.getClientRects().length === 0;
+  }, selector);
+
+async function openPortal(context, pageErrors, consoleErrors, tileResponses = null) {
+  const page = await context.newPage();
+  page.on('pageerror', (err) => pageErrors.push(err.message || String(err)));
+  page.on('console', (msg) => {
+    if (msg.type() === 'error') consoleErrors.push(msg.text());
+  });
+  if (tileResponses) {
+    page.on('response', (resp) => {
+      if (resp.url().includes('/api/tiles/')) tileResponses.push({ url: resp.url(), status: resp.status() });
+    });
+  }
+  await page.goto(HYDRO_PORTAL_URL, { waitUntil: 'domcontentloaded', timeout: 30000 });
+  await page.waitForSelector('body[data-ready="true"]', { state: 'attached', timeout: 30000 });
+  await page.waitForSelector('body[data-map-ready="true"]', { state: 'attached', timeout: 45000 });
+  await page.waitForFunction(
+    () => {
+      const el = document.getElementById('atlas-summary');
+      return el && /\d/.test(el.textContent || '');
+    },
+    { timeout: 30000 }
+  );
+  await page.waitForTimeout(2000);
+  return page;
+}
+
+const WEBGL_ARGS = [
+  '--enable-webgl',
+  '--ignore-gpu-blocklist',
+  '--use-gl=angle',
+  '--use-angle=swiftshader',
+  '--enable-unsafe-swiftshader',
+];
+
 async function run() {
   console.log(`Hydro Portal URL:   ${HYDRO_PORTAL_URL}`);
   console.log(`Screenshot dir:     ${SCREENSHOT_DIR}`);
 
-  const browser = await launchChromium([
-    '--enable-webgl',
-    '--ignore-gpu-blocklist',
-    '--use-gl=angle',
-    '--use-angle=swiftshader',
-    '--enable-unsafe-swiftshader',
-  ]);
-
-  const context = await browser.newContext({
-    viewport: { width: 1440, height: 900 },
-    deviceScaleFactor: 1,
-  });
-  const page = await context.newPage();
+  let browser = await launchChromium(WEBGL_ARGS);
 
   const pageErrors = [];
   const consoleErrors = [];
   const tileResponses = [];
 
-  page.on('pageerror', (err) => {
-    pageErrors.push(err.message || String(err));
-  });
-  page.on('console', (msg) => {
-    if (msg.type() === 'error') {
-      consoleErrors.push(msg.text());
-    }
-  });
-  page.on('response', (resp) => {
-    if (resp.url().includes('/api/tiles/')) {
-      tileResponses.push({ url: resp.url(), status: resp.status() });
-    }
-  });
-
   try {
-    // 1. Load Hydro Portal & verify 3D Map + Martin tiles + CAD profile
-    await page.goto(HYDRO_PORTAL_URL, { waitUntil: 'domcontentloaded', timeout: 30000 });
-    await page.waitForFunction(
-      () => {
-        const el = document.getElementById('kpi-segments');
-        return el && el.textContent && el.textContent.trim() !== '—' && el.textContent.trim() !== '';
-      },
-      { timeout: 30000 }
-    );
-    await page.waitForSelector('#backbone-list button, #backbone-list .backbone-item', { timeout: 20000 });
-    await page.waitForSelector('#cad-svg path, #cad-svg rect', { timeout: 20000 });
-    await page.waitForTimeout(2000);
+    const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 });
+    const page = await openPortal(context, pageErrors, consoleErrors, tileResponses);
 
-    const kpiSegments = (await page.locator('#kpi-segments').textContent()).trim();
-    const kpiPlants = (await page.locator('#kpi-plants').textContent()).trim();
-    const tileBadge = (await page.locator('#tile-mode-badge').textContent()).trim();
-    assert(kpiSegments !== '—' && kpiSegments.length > 0, `KPI River Segments populated (${kpiSegments})`);
-    assert(kpiPlants !== '—' && kpiPlants.length > 0, `KPI Existing Plants populated (${kpiPlants})`);
-    assert(tileBadge.length > 0, `Tile mode badge visible (${tileBadge})`);
+    // 1. Calm Layer 0
+    const summary = (await page.locator('#atlas-summary').textContent()).trim();
+    assert(/sites?\b/.test(summary) && /GW|MW/.test(summary), `Result summary populated ("${summary}")`);
+
+    const headerBox = await page.locator('.top-bar').boundingBox();
+    assert(headerBox && headerBox.height <= 49, `Single-row header (${Math.round(headerBox?.height || 0)} px)`);
+    assert(
+      (await page.locator('.kpi-strip, #tile-mode-badge, .brand-subtitle, .profile-switcher').count()) === 0,
+      'No KPI strip, debug tile badge, subtitle, or header profile bar'
+    );
+    assert((await page.locator('#filter-strict').count()) === 0, 'Redundant Strict BOKU checkbox removed (Objective is the single source)');
+    const objectiveOptions = await page.locator('#filter-profile option').count();
+    assert(objectiveOptions === 3, `Objective dropdown offers ${objectiveOptions} optimization profiles`);
 
     const mapCanvasBox = await page.locator('#map-canvas canvas').first().boundingBox();
     assert(
-      mapCanvasBox && mapCanvasBox.width > 300 && mapCanvasBox.height > 200,
-      `3D MapLibre canvas rendered (${Math.round(mapCanvasBox?.width || 0)}x${Math.round(mapCanvasBox?.height || 0)})`
+      mapCanvasBox && mapCanvasBox.width >= 1400 && mapCanvasBox.height >= 840,
+      `Full-bleed MapLibre canvas (${Math.round(mapCanvasBox?.width || 0)}x${Math.round(mapCanvasBox?.height || 0)})`
     );
-
-    const cadBox = await page.locator('#cad-svg').boundingBox();
-    const cadElements = await page.locator('#cad-svg path, #cad-svg rect').count();
+    for (const [sel, label] of [
+      ['#cad-plane', 'River profile drawer'],
+      ['#passport-drawer', 'Site Passport'],
+      ['#filter-sheet', 'Filter sheet'],
+      ['#layers-popover', 'Layers popover'],
+      ['#rivers-popover', 'Top Rivers popover'],
+    ]) {
+      assert(await isHidden(page, sel), `${label} closed on first load`);
+    }
     assert(
-      cadBox && cadBox.width > 300 && cadBox.height > 80 && cadElements > 0,
-      `Permanent lower CAD longitudinal profile rendered (${cadElements} SVG primitives)`
+      !(await page.locator('#toggle-swot-reaches').isChecked()) &&
+        !(await page.locator('#toggle-blind-zones').isChecked()) &&
+        !(await page.locator('#toggle-excluded').isChecked()),
+      'SWOT reaches, SWOT blind zones and no-go highlighting start OFF'
     );
+    const atlasMapPct = await unobstructedMapPct(page);
+    assert(atlasMapPct >= 75, `Unobstructed map on default Atlas at 1440x900: ${atlasMapPct}% (>= 75%)`);
 
     if (tileResponses.length > 0) {
       const okTiles = tileResponses.filter((r) => r.status === 200 || r.status === 204).length;
@@ -136,44 +196,108 @@ async function run() {
     await checkNoRawTranslationKeys(page, 'Atlas EN');
     await saveScreenshot(page, SCREENSHOT_DIR, 'hydro-01-atlas-en.png', { fullPage: false });
 
-    // 2. Toggle SWOT Reaches & SWOT Blind Zones cleanly
-    const swotReachesToggle = page.locator('#toggle-swot-reaches');
-    const blindZonesToggle = page.locator('#toggle-blind-zones');
-    assert(await swotReachesToggle.isChecked(), 'SWOT Reaches toggle starts checked');
-    assert(await blindZonesToggle.isChecked(), 'SWOT Blind Zones toggle starts checked');
-    await swotReachesToggle.uncheck();
-    await blindZonesToggle.uncheck();
-    await page.waitForTimeout(300);
-    await swotReachesToggle.check();
-    await blindZonesToggle.check();
-    await page.waitForTimeout(300);
-    assert((await swotReachesToggle.isChecked()) && (await blindZonesToggle.isChecked()), 'SWOT Reaches & Blind Zone hatching toggle cleanly');
-
-    // 3. Open a Candidate Site Passport via CAD cascade step (or HydroPortal API fallback)
-    const cadStep = page.locator('#cad-svg [data-site-id]').first();
-    if ((await cadStep.count()) > 0) {
-      await cadStep.click({ force: true });
-    } else {
-      await page.evaluate(async () => {
-        const resp = await fetch('/api/sites?limit=1');
-        const data = await resp.json();
-        if (data.sites && data.sites[0] && window.HydroPortal?.selectSite) {
-          window.HydroPortal.selectSite(data.sites[0].site_id);
-        }
-      });
-    }
-
-    await page.waitForFunction(
-      () => {
-        const d = document.getElementById('passport-drawer');
-        return d && !d.classList.contains('hidden');
-      },
-      { timeout: 15000 }
+    // 2. Layers & Legend popover: each legend row is its layer toggle
+    await page.locator('#btn-layers').click();
+    assert(!(await isHidden(page, '#layers-popover')), 'Layers popover opens from [Layers]');
+    assert(
+      (await page.locator('#btn-layers').getAttribute('aria-expanded')) === 'true',
+      'Layers trigger reports aria-expanded="true"'
     );
-    const passportTitle = (await page.locator('#passport-title').textContent()).trim();
-    assert(passportTitle && passportTitle !== '—', `Site Passport opened (${passportTitle})`);
+    await page.locator('#toggle-blind-zones').check();
+    await page.locator('#toggle-swot-reaches').check();
+    await page.waitForTimeout(400);
+    assert(
+      (await page.locator('#toggle-blind-zones').isChecked()) && (await page.locator('#toggle-swot-reaches').isChecked()),
+      'SWOT blind zones & reaches toggled ON from the legend rows'
+    );
+    await saveScreenshot(page, SCREENSHOT_DIR, 'hydro-02-layers-swot-on.png', { fullPage: false });
+    await page.locator('#toggle-blind-zones').uncheck();
+    await page.locator('#toggle-swot-reaches').uncheck();
+    await page.keyboard.press('Escape');
+    assert(await isHidden(page, '#layers-popover'), 'Escape closes the Layers popover');
 
-    // 4. Open 3D Cutaway & What-If tab, verify Three.js canvas + H-Q + Hydrograph + live What-If
+    // 3. Filter sheet with active-filter count
+    await page.locator('#btn-filters').click();
+    assert(!(await isHidden(page, '#filter-sheet')), 'Filter sheet opens on demand');
+    await page.locator('#filter-min-power').fill('1');
+    await page.locator('#filter-min-power').dispatchEvent('change');
+    await page.waitForFunction(() => document.getElementById('filter-count')?.textContent === '1', { timeout: 10000 });
+    assert(true, 'Filters trigger shows "1" active filter');
+    await page.locator('#btn-reset-filters').click();
+    await page.waitForFunction(() => document.getElementById('filter-count')?.classList.contains('hidden'), {
+      timeout: 10000,
+    });
+    assert(true, 'Reset clears the active-filter count');
+
+    // 4. Top Rivers -> river profile drawer
+    await page.locator('#btn-rivers').click();
+    await page.waitForSelector('#backbone-list .backbone-item', { timeout: 15000 });
+    const firstRiver = (await page.locator('#backbone-list .backbone-item-main').first().textContent()).trim();
+    assert(!/Backbone #/i.test(firstRiver) && /\p{L}{3,}/u.test(firstRiver), `Top Rivers uses human labels ("${firstRiver}")`);
+    await page.locator('#backbone-list .backbone-item').first().click();
+    await page.waitForFunction(() => !document.getElementById('cad-plane').classList.contains('hidden'), { timeout: 15000 });
+    await page.waitForSelector('#cad-svg .cad-step-hit', { timeout: 15000 });
+    await page.waitForTimeout(1500);
+    const cadMeta = (await page.locator('#cad-backbone-meta').textContent()).trim();
+    assert(
+      /\b1 cascade step\b|\b\d+ cascade steps\b/.test(cadMeta) && !/\b1 cascade steps\b/.test(cadMeta),
+      `River profile meta uses correct step grammar ("${cadMeta}")`
+    );
+    const tickLabels = await page.locator('#cad-svg text').allTextContents();
+    const numericTicks = tickLabels.map((s) => s.replace(/,/g, '')).filter((s) => /^\d+(\.\d+)?$/.test(s));
+    assert(
+      numericTicks.length >= 4 && numericTicks.every((s) => !/\.\d*[1-9]\d*$/.test(s) || /\.5$/.test(s)),
+      `River profile axis ticks are rounded (${numericTicks.slice(0, 6).join(', ')}...)`
+    );
+    await saveScreenshot(page, SCREENSHOT_DIR, 'hydro-03-river-profile.png', { fullPage: false });
+
+    // 5. Cascade step -> Site Passport (filter sheet auto-collapses)
+    await page.locator('#btn-filters').click();
+    assert(!(await isHidden(page, '#filter-sheet')), 'Filter sheet re-opened before selecting a site');
+    await page.locator('#cad-svg .cad-step-hit').first().click({ force: true });
+    await page.waitForFunction(() => !document.getElementById('passport-drawer').classList.contains('hidden'), {
+      timeout: 15000,
+    });
+    await page.waitForTimeout(1200);
+    assert(await isHidden(page, '#filter-sheet'), 'Filter sheet auto-collapses when the passport opens');
+
+    const passportTitle = (await page.locator('#passport-title').textContent()).trim();
+    const passportId = (await page.locator('#passport-id').textContent()).trim();
+    assert(
+      passportTitle.length > 3 && !passportTitle.includes(':') && !/^(max|min|strict)_/.test(passportTitle),
+      `Passport heading is human-readable ("${passportTitle}")`
+    );
+    assert(passportId.includes(':'), `Raw site ID lives in the metadata chip ("${passportId}")`);
+    const kpiLabels = await page.locator('#passport-kpis .kpi-tile-label').allTextContents();
+    assert(
+      kpiLabels.length === 4 && kpiLabels.some((l) => /LCOE/.test(l)),
+      `4 headline KPI tiles incl. LCOE (${kpiLabels.join(' | ')})`
+    );
+    const tabNames = await page.locator('.passport-tabs .tab-btn').allTextContents();
+    assert(tabNames.length === 3, `Passport has 3 tabs (${tabNames.map((s) => s.trim()).join(' | ')})`);
+    const primaryText = (await page.locator('#btn-passport-primary').textContent()).trim();
+    assert(
+      (await page.locator('#btn-passport-primary').isVisible()) && /Promote to OpenEgiz Twin|Open Live Twin/.test(primaryText),
+      `Sticky primary CTA visible ("${primaryText}")`
+    );
+    assert(
+      (await page.locator('#btn-passport-fly').textContent()).trim() === 'Focus on Map',
+      'Secondary action reads "Focus on Map"'
+    );
+    await saveScreenshot(page, SCREENSHOT_DIR, 'hydro-04-passport-overview.png', { fullPage: false });
+
+    await page.locator('#btn-close-cad').click();
+    assert(await isHidden(page, '#cad-plane'), 'River profile drawer closes with ×');
+    const passportMapPct = await unobstructedMapPct(page);
+    assert(passportMapPct >= 60, `Unobstructed map with passport open at 1440x900: ${passportMapPct}% (>= 60%)`);
+    await page.locator('#btn-passport-backbone').click();
+    await page.waitForFunction(() => !document.getElementById('cad-plane').classList.contains('hidden'), { timeout: 15000 });
+    assert(
+      (await page.locator('#btn-passport-backbone').getAttribute('aria-expanded')) === 'true',
+      'Passport "River Profile" re-opens the drawer'
+    );
+
+    // 6a. 3D Cutaway & What-If
     await page.locator('.passport-tabs .tab-btn[data-tab="cutaway"]').click();
     await page.waitForSelector('[data-testid="passport-engineering-suite"]', { timeout: 15000 });
     await page.waitForSelector('#eng-cutaway-viewport canvas', { timeout: 15000 });
@@ -214,80 +338,127 @@ async function run() {
     });
     await page.waitForTimeout(200);
     const lcoeAfterSlider = (await page.locator('#wkpi-lcoe').textContent()).trim();
+    assert(lcoeAfterSlider !== lcoeBeforeSlider, `What-If CAPEX slider updates LCOE live (${lcoeBeforeSlider} -> ${lcoeAfterSlider})`);
+    await saveScreenshot(page, SCREENSHOT_DIR, 'hydro-05-passport-cutaway-whatif.png', { fullPage: false });
+
+    // 6b. Digital Twin tab renders status content
+    await page.locator('.passport-tabs .tab-btn[data-tab="twin"]').click();
+    await page.waitForFunction(() => (document.getElementById('passport-panel-twin')?.textContent || '').trim().length > 20, {
+      timeout: 15000,
+    });
     assert(
-      lcoeAfterSlider !== lcoeBeforeSlider,
-      `What-If CAPEX slider updates LCOE live (${lcoeBeforeSlider} -> ${lcoeAfterSlider})`
+      (await page.locator('#passport-panel-twin #btn-promote-twin').count()) === 0,
+      'Digital Twin tab renders without a duplicate promote button'
     );
 
-    await saveScreenshot(page, SCREENSHOT_DIR, 'hydro-02-passport-cutaway-whatif.png', { fullPage: false });
+    // 6c. Overview: SWOT & Validation accordion
+    await page.locator('.passport-tabs .tab-btn[data-tab="core"]').click();
+    const accordionCount = await page.locator('#passport-panel-core details.spec-accordion').count();
+    assert(accordionCount >= 3, `Overview collapses specs into ${accordionCount} accordions`);
+    await page.locator('#passport-swot-details > summary').click();
+    await page.waitForTimeout(300);
+    const swotText = (await page.locator('#passport-panel-swot').textContent()).trim();
+    assert(swotText.length > 20, `SWOT & Validation accordion rendered (${swotText.slice(0, 50)}...)`);
 
-    // 5. Site Passport SWOT tab displays SWOT status / Blind Zone badge
-    await page.locator('.passport-tabs .tab-btn[data-tab="swot"]').click();
-    await page.waitForTimeout(400);
-    const swotTabText = (await page.locator('#passport-panel-swot').textContent()).trim();
-    const hasSwotPlaceholder = (await page.locator('#passport-panel-swot .ext-placeholder').count()) > 0;
-    assert(
-      swotTabText.length > 20 && !hasSwotPlaceholder,
-      `Site Passport SWOT tab rendered status / Blind Zone badge (${swotTabText.slice(0, 60)}...)`
-    );
-
-    // 6. Open 68-Plant Validation Lab
+    // 7. Validation view
     await page.locator('.top-nav .nav-btn[data-view="validation"]').click();
+    await page.waitForSelector('#view-validation .val-table tbody tr', { timeout: 15000 });
+    await page.waitForTimeout(600);
+    assert(await isHidden(page, '#view-atlas'), 'Validation view shows no Atlas chrome');
+    const valSvgCount = await page.locator('#view-validation svg.val-scatter-svg').count();
+    const valRowCount = await page.locator('#view-validation tbody tr').count();
+    const statCards = await page.locator('#view-validation .val-plot-card .val-stats').count();
+    assert(valSvgCount === 3 && statCards === 3, `Validation: 3 scatter cards with merged MAE/Bias/MAPE/R² headers`);
+    assert(valRowCount >= 10, `Validation lists ${valRowCount} plant rows`);
+    const tableTop = (await page.locator('#view-validation .val-table').boundingBox())?.y ?? 9999;
+    assert(tableTop < 900, `Residuals table starts above the fold (y=${Math.round(tableTop)})`);
+    const valText = await page.locator('#view-validation').textContent();
+    assert(!/-9999|sentinel/i.test(valText), 'No raw -9999 sentinel jargon in the Validation view');
+    await checkNoRawTranslationKeys(page, 'Validation EN');
+    await saveScreenshot(page, SCREENSHOT_DIR, 'hydro-06-validation-lab.png', { fullPage: false });
+
+    await page.locator('#view-validation tbody tr').first().click();
     await page.waitForFunction(
-      () => {
-        const el = document.getElementById('view-validation');
-        return el && !el.classList.contains('hidden');
-      },
+      () =>
+        !document.getElementById('view-atlas').classList.contains('hidden') &&
+        !document.getElementById('passport-drawer').classList.contains('hidden') &&
+        (document.getElementById('passport-badge')?.className || '').includes('existing'),
       { timeout: 15000 }
     );
-    await page.waitForSelector('#view-validation svg', { timeout: 15000 });
-    await page.waitForTimeout(800);
+    const plantTitle = (await page.locator('#passport-title').textContent()).trim();
+    assert(plantTitle.length > 0, `Validation row opens the plant on the Atlas ("${plantTitle}")`);
 
-    const valSvgCount = await page.locator('#view-validation svg').count();
-    const valRowCount = await page.locator('#view-validation tbody tr, #view-validation [data-plant-id]').count();
-    assert(valSvgCount >= 2, `68-Plant Validation Lab rendered ${valSvgCount} scatter plot SVGs`);
-    assert(valRowCount >= 10, `68-Plant Validation Lab lists ${valRowCount} plant entries`);
-    await checkNoRawTranslationKeys(page, 'Validation Lab EN');
-    await saveScreenshot(page, SCREENSHOT_DIR, 'hydro-03-validation-lab.png', { fullPage: false });
+    // 8. Twins view
+    await page.locator('.top-nav .nav-btn[data-view="twins"]').click();
+    await page.waitForSelector('#view-twins .twin-table, #view-twins .twin-feedback', { timeout: 20000 });
+    await page.waitForTimeout(500);
+    const twinsText = await page.locator('#view-twins').textContent();
+    assert(!/Mosquitto|Telegraf/.test(twinsText), 'Twins view has no infrastructure stack prose');
+    assert((await page.locator('#view-twins a', { hasText: 'Open in Grafana' }).count()) === 0, 'No duplicate global Grafana primary button');
+    await saveScreenshot(page, SCREENSHOT_DIR, 'hydro-07-twins.png', { fullPage: false });
+    const viewOnAtlas = page.locator('#view-twins .twin-view-atlas');
+    if ((await viewOnAtlas.count()) > 0) {
+      const names = await page.locator('#view-twins .twin-row-name').allTextContents();
+      assert(names.every((n) => !/max_sustainable_energy:|org\.openegiz/.test(n)), `Twin titles are human-readable (${names[0]})`);
+      await viewOnAtlas.first().click();
+      await page.waitForFunction(
+        () =>
+          !document.getElementById('view-atlas').classList.contains('hidden') &&
+          !document.getElementById('passport-drawer').classList.contains('hidden'),
+        { timeout: 15000 }
+      );
+      assert(true, 'Twins "View on Atlas" returns to the Atlas with the passport open');
+    } else {
+      console.log('  skip Twins "View on Atlas" (no active twins in this stack)');
+      await page.locator('.top-nav .nav-btn[data-view="atlas"]').click();
+    }
 
-    // Click a plant entry in Validation Lab -> returns to Atlas & opens Existing Plant passport
-    const firstPlantBtn = page.locator('#view-validation [data-plant-id], #view-validation tbody tr').first();
-    await firstPlantBtn.click();
-    await page.waitForFunction(
-      () => {
-        const atlas = document.getElementById('view-atlas');
-        const drawer = document.getElementById('passport-drawer');
-        return atlas && !atlas.classList.contains('hidden') && drawer && !drawer.classList.contains('hidden');
-      },
-      { timeout: 15000 }
-    );
-    const plantPassportTitle = (await page.locator('#passport-title').textContent()).trim();
-    assert(plantPassportTitle.length > 0, `Clicking Validation Lab plant flies to Atlas & opens passport (${plantPassportTitle})`);
-
-    // Close passport and reset camera to Kazakhstan overview before KZ screenshot
+    // Reset to a calm Kazakhstan overview before the KZ screenshot
     await page.locator('#btn-close-passport').click();
+    if (!(await isHidden(page, '#cad-plane'))) await page.locator('#btn-close-cad').click();
     await page.locator('#btn-cam-kz').click();
-    await page.waitForTimeout(800);
+    await page.waitForTimeout(1200);
 
-    // 7. Switch EN -> KZ and verify clean Kazakh translation with zero raw keys
+    // 9. EN -> KZ
     await page.locator('.lang-btn[data-lang="kz"]').click();
     await page.waitForTimeout(600);
-    const kzSubtitle = (await page.locator('.brand-subtitle').textContent()).trim();
     const kzNavVal = (await page.locator('.nav-btn[data-view="validation"]').textContent()).trim();
+    const kzFilters = (await page.locator('#btn-filters').textContent()).trim();
     assert(
-      /[А-Яа-яӘәҒғҚқҢңӨөҰұҮүҺһІі]/.test(kzSubtitle) && /[А-Яа-яӘәҒғҚқҢңӨөҰұҮүҺһІі]/.test(kzNavVal),
-      `KZ language switch translated UI chrome ("${kzNavVal}")`
+      /[А-Яа-яӘәҒғҚқҢңӨөҰұҮүҺһІі]/.test(kzNavVal) && /[А-Яа-яӘәҒғҚқҢңӨөҰұҮүҺһІі]/.test(kzFilters),
+      `KZ language switch translated UI chrome ("${kzNavVal}", "${kzFilters}")`
     );
     await checkNoRawTranslationKeys(page, 'Atlas KZ');
-    await saveScreenshot(page, SCREENSHOT_DIR, 'hydro-04-atlas-kz.png', { fullPage: false });
-
-    // Switch back to EN
+    await saveScreenshot(page, SCREENSHOT_DIR, 'hydro-08-atlas-kz.png', { fullPage: false });
     await page.locator('.lang-btn[data-lang="en"]').click();
     await page.waitForTimeout(300);
     const enNavVal = (await page.locator('.nav-btn[data-view="validation"]').textContent()).trim();
     assert(enNavVal.includes('Validation'), `EN language restore verified ("${enNavVal}")`);
+    await context.close();
 
-    // 8. Assert zero uncaught console or page errors
+    // 10. 1024x768 narrow viewport (fresh browser: SwiftShader WebGL is not reliably
+    //     reusable after the long 1440 session with MapLibre + Three.js contexts)
+    await browser.close();
+    browser = await launchChromium(WEBGL_ARGS);
+    const narrowCtx = await browser.newContext({ viewport: { width: 1024, height: 768 }, deviceScaleFactor: 1 });
+    const narrow = await openPortal(narrowCtx, pageErrors, consoleErrors);
+    const narrowAtlasPct = await unobstructedMapPct(narrow);
+    assert(narrowAtlasPct >= 75, `Unobstructed map on default Atlas at 1024x768: ${narrowAtlasPct}%`);
+    await saveScreenshot(narrow, SCREENSHOT_DIR, 'hydro-09-atlas-narrow-1024.png', { fullPage: false });
+    await narrow.locator('#btn-filters').click();
+    await narrow.evaluate(async () => {
+      const resp = await fetch('/api/sites?limit=1');
+      const data = await resp.json();
+      await window.HydroPortal.selectSite(data.sites[0].site_id);
+    });
+    await narrow.waitForTimeout(2000);
+    assert(await isHidden(narrow, '#filter-sheet'), '1024x768: filter sheet collapses when the passport opens');
+    const narrowPassportPct = await unobstructedMapPct(narrow);
+    assert(narrowPassportPct >= 55, `Unobstructed map with passport open at 1024x768: ${narrowPassportPct}% (>= 55%)`);
+    await saveScreenshot(narrow, SCREENSHOT_DIR, 'hydro-10-passport-narrow-1024.png', { fullPage: false });
+    await narrowCtx.close();
+
+    // Zero uncaught console or page errors
     assert(pageErrors.length === 0, `Zero uncaught page errors${pageErrors.length ? `: ${pageErrors.join(' | ')}` : ''}`);
     assert(consoleErrors.length === 0, `Zero console errors${consoleErrors.length ? `: ${consoleErrors.join(' | ')}` : ''}`);
 

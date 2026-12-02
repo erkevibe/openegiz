@@ -1,6 +1,7 @@
 /**
  * 68-Plant Ground-Truth Validation Lab and NASA SWOT Hydrocron / Blind Zone UI (#88).
- * Mounts cleanly into `data-extension-slot="view-validation"` and `data-extension-slot="passport-swot"`.
+ * Mounts into `data-extension-slot="view-validation"` and the passport Overview's
+ * `data-extension-slot="passport-swot"` accordion.
  */
 
 import { onLangChange, t } from './i18n.js';
@@ -62,28 +63,20 @@ async function postRefreshSwot(reachId) {
 }
 
 function switchToAtlasAndInspectPlant(plant) {
-  const atlasBtn = document.querySelector('.nav-btn[data-view="atlas"]');
-  if (atlasBtn) atlasBtn.click();
-  if (window.HydroPortal) {
-    if (plant.longitude !== null && plant.latitude !== null) {
-      window.HydroPortal.flyTo({
-        lon: Number(plant.longitude),
-        lat: Number(plant.latitude),
-        zoom: 11.2,
-        pitch: 54,
-        bearing: -18,
-      });
-    }
-    window.HydroPortal.selectPlant(plant.feature_id);
-  }
+  const portal = window.HydroPortal;
+  if (!portal) return;
+  portal.showView('atlas');
+  portal.selectPlant(plant.feature_id);
 }
 
-function buildScatterSvg({ titleKey, unitKey, points, actualKey, predKey }) {
+const AXIS_INK = '#3d4a55';
+
+function buildScatterSvg({ titleKey, unitKey, points, actualKey, predKey, stats }) {
   const width = 340;
-  const height = 228;
-  const padL = 48;
-  const padR = 16;
-  const padT = 18;
+  const height = 184;
+  const padL = 56;
+  const padR = 12;
+  const padT = 10;
   const padB = 34;
   const plotW = width - padL - padR;
   const plotH = height - padT - padB;
@@ -91,27 +84,23 @@ function buildScatterSvg({ titleKey, unitKey, points, actualKey, predKey }) {
   const valid = points.filter(
     (p) => p[actualKey] !== null && p[actualKey] !== undefined && p[predKey] !== null && p[predKey] !== undefined
   );
-  const maxVal = Math.max(
-    1,
-    ...valid.map((p) => Math.max(Number(p[actualKey]), Number(p[predKey])))
-  );
+  const maxVal = Math.max(1, ...valid.map((p) => Math.max(Number(p[actualKey]), Number(p[predKey]))));
   const niceMax = Math.ceil(maxVal * 1.12);
 
   const sx = (v) => padL + (Math.max(0, Number(v)) / niceMax) * plotW;
   const sy = (v) => padT + plotH - (Math.max(0, Number(v)) / niceMax) * plotH;
 
-  const ticks = [0, 0.25, 0.5, 0.75, 1.0];
-  const gridLines = ticks
+  const gridLines = [0, 0.5, 1.0]
     .map((f) => {
       const val = niceMax * f;
       const x = sx(val).toFixed(1);
       const y = sy(val).toFixed(1);
-      const label = val >= 100 ? Math.round(val) : val.toFixed(0);
+      const label = Math.round(val).toLocaleString('en-US');
       return `
         <line x1="${padL}" y1="${y}" x2="${padL + plotW}" y2="${y}" stroke="#dce2e7" stroke-width="1" />
         <line x1="${x}" y1="${padT}" x2="${x}" y2="${padT + plotH}" stroke="#eceff2" stroke-width="1" />
-        <text x="${padL - 6}" y="${Number(y) + 3}" text-anchor="end" font-size="9.5" fill="#6c7a86" font-family="var(--font-mono)">${label}</text>
-        <text x="${x}" y="${padT + plotH + 13}" text-anchor="middle" font-size="9.5" fill="#6c7a86" font-family="var(--font-mono)">${label}</text>
+        <text x="${padL - 6}" y="${Number(y) + 4}" text-anchor="end" font-size="11" fill="${AXIS_INK}" font-family="var(--font-mono)">${label}</text>
+        <text x="${x}" y="${padT + plotH + 14}" text-anchor="${f === 1 ? 'end' : f === 0 ? 'start' : 'middle'}" font-size="11" fill="${AXIS_INK}" font-family="var(--font-mono)">${label}</text>
       `;
     })
     .join('');
@@ -121,26 +110,34 @@ function buildScatterSvg({ titleKey, unitKey, points, actualKey, predKey }) {
       const cx = sx(p[actualKey]).toFixed(1);
       const cy = sy(p[predKey]).toFixed(1);
       const fill = p.typology === 'mountain_diversion' ? '#c84b31' : '#184e77';
-      const tip = `${p.name} (${p.feature_id}): ${fmtNum(p[actualKey], 1)} vs ${fmtNum(p[predKey], 1)} ${t(unitKey)}`;
+      const tip = `${p.name}: ${fmtNum(p[actualKey], 1)} → ${fmtNum(p[predKey], 1)} ${t(unitKey)}`;
       return `<circle class="val-scatter-pt" data-feature-id="${esc(p.feature_id)}" cx="${cx}" cy="${cy}" r="4.3" fill="${fill}" fill-opacity="0.82" stroke="#fafbfd" stroke-width="1"><title>${esc(tip)}</title></circle>`;
     })
     .join('');
 
+  const st = stats || {};
+  const mape = st.mape_pct !== null && st.mape_pct !== undefined ? `${fmtNum(st.mape_pct, 0)}%` : t('status.missing');
   return `
-    <div class="val-plot-card">
-      <div class="val-plot-header">
+    <figure class="val-plot-card">
+      <figcaption class="val-plot-header">
         <span class="val-plot-title">${t(titleKey)}</span>
-        <span class="val-plot-count">n = ${valid.length}</span>
-      </div>
+        <span class="val-plot-count">${t('validation.stat_n', { n: st.n_evaluated ?? valid.length, valid: st.n_valid ?? valid.length })}</span>
+      </figcaption>
+      <dl class="val-stats">
+        <div><dt>${t('validation.stat_mae')}</dt><dd>${fmtNum(st.mae, 1)}</dd></div>
+        <div><dt>${t('validation.stat_bias')}</dt><dd>${fmtSigned(st.bias, 1)}</dd></div>
+        <div><dt>${t('validation.stat_mape')}</dt><dd>${mape}</dd></div>
+        <div><dt>${t('validation.stat_r2')}</dt><dd>${fmtNum(st.r2, 2)}</dd></div>
+      </dl>
       <svg class="val-scatter-svg" viewBox="0 0 ${width} ${height}" role="img" aria-label="${esc(t(titleKey))}">
         <rect x="${padL}" y="${padT}" width="${plotW}" height="${plotH}" fill="#fafbfd" stroke="#c7d0d7" stroke-width="1" />
         ${gridLines}
         <line x1="${sx(0).toFixed(1)}" y1="${sy(0).toFixed(1)}" x2="${sx(niceMax).toFixed(1)}" y2="${sy(niceMax).toFixed(1)}" stroke="#6b3fa0" stroke-width="1.2" stroke-dasharray="4 3" />
         ${circles}
-        <text x="${padL + plotW / 2}" y="${height - 4}" text-anchor="middle" font-size="10" fill="#4a5863">${t('validation.axis_actual')} (${t(unitKey)})</text>
-        <text x="12" y="${padT + plotH / 2}" text-anchor="middle" font-size="10" fill="#4a5863" transform="rotate(-90 12 ${padT + plotH / 2})">${t('validation.axis_predicted')} (${t(unitKey)})</text>
+        <text x="${padL + plotW / 2}" y="${height - 3}" text-anchor="middle" font-size="11" fill="${AXIS_INK}">${t('validation.axis_actual')}</text>
+        <text x="12" y="${padT + plotH / 2}" text-anchor="middle" font-size="11" fill="${AXIS_INK}" transform="rotate(-90 12 ${padT + plotH / 2})">${t('validation.axis_predicted')}</text>
       </svg>
-    </div>
+    </figure>
   `;
 }
 
@@ -173,141 +170,97 @@ function renderValidationView(container) {
     return true;
   });
 
-  const metricDefs = [
-    { key: 'capacity_mw', label: 'validation.metric_capacity', unit: 'unit.mw' },
-    { key: 'annual_generation_gwh', label: 'validation.metric_generation', unit: 'unit.gwh_yr' },
-    { key: 'hydraulic_head_m', label: 'validation.metric_head', unit: 'unit.m' },
-  ];
-
-  const metricCardsHtml = metricDefs
-    .map((m) => {
-      const st = scopeStats[m.key] || {};
-      return `
-        <div class="val-metric-card">
-          <div class="val-metric-title">${t(m.label)}</div>
-          <div class="val-metric-grid">
-            <div><span class="val-k">${t('validation.stat_evaluated')}</span><span class="val-v">${st.n_evaluated ?? 0} / ${st.n_valid ?? 0}</span></div>
-            <div><span class="val-k">${t('validation.stat_mae')}</span><span class="val-v">${fmtNum(st.mae, 1)} ${t(m.unit)}</span></div>
-            <div><span class="val-k">${t('validation.stat_mape')}</span><span class="val-v">${st.mape_pct !== null && st.mape_pct !== undefined ? `${fmtNum(st.mape_pct, 1)}%` : t('status.missing')}</span></div>
-            <div><span class="val-k">${t('validation.stat_bias')}</span><span class="val-v">${fmtSigned(st.bias, 1)} ${t(m.unit)}</span></div>
-            <div><span class="val-k">${t('validation.stat_r2')}</span><span class="val-v">${fmtNum(st.r2, 3)}</span></div>
-          </div>
-        </div>
-      `;
-    })
+  const plotsHtml = [
+    ['capacity_mw', 'validation.metric_capacity', 'unit.mw', 'actual_capacity_mw', 'pred_capacity_mw'],
+    ['annual_generation_gwh', 'validation.metric_generation', 'unit.gwh_yr', 'actual_generation_gwh', 'pred_generation_gwh'],
+    ['hydraulic_head_m', 'validation.metric_head', 'unit.m', 'actual_head_m', 'pred_head_m'],
+  ]
+    .map(([statKey, titleKey, unitKey, actualKey, predKey]) =>
+      buildScatterSvg({ titleKey, unitKey, points: filtered, actualKey, predKey, stats: scopeStats[statKey] })
+    )
     .join('');
-
-  const plotsHtml =
-    buildScatterSvg({
-      titleKey: 'validation.metric_capacity',
-      unitKey: 'unit.mw',
-      points: filtered,
-      actualKey: 'actual_capacity_mw',
-      predKey: 'pred_capacity_mw',
-    }) +
-    buildScatterSvg({
-      titleKey: 'validation.metric_generation',
-      unitKey: 'unit.gwh_yr',
-      points: filtered,
-      actualKey: 'actual_generation_gwh',
-      predKey: 'pred_generation_gwh',
-    }) +
-    buildScatterSvg({
-      titleKey: 'validation.metric_head',
-      unitKey: 'unit.m',
-      points: filtered,
-      actualKey: 'actual_head_m',
-      predKey: 'pred_head_m',
-    });
 
   const rowsHtml = filtered
     .map((r) => {
       const typKey = r.typology === 'mountain_diversion' ? 'validation.typology_mountain' : 'validation.typology_lowland';
       const typClass = r.typology === 'mountain_diversion' ? 'mountain' : 'lowland';
+      const res = Number(r.residual_capacity_mw);
+      const resClass = Number.isFinite(res) ? (res < 0 ? 'neg' : 'pos') : '';
       return `
-        <tr class="val-row" data-feature-id="${esc(r.feature_id)}">
-          <td class="mono">${esc(r.feature_id)}</td>
-          <td class="plant-name">${esc(r.name)}</td>
+        <tr class="val-row" data-feature-id="${esc(r.feature_id)}" tabindex="0">
+          <td class="plant-name">${esc(r.name)}<span class="plant-id" translate="no">${esc(r.feature_id)}</span></td>
           <td>${esc(r.river_name || t('status.missing'))}</td>
           <td><span class="val-typ-tag ${typClass}">${t(typKey)}</span></td>
-          <td class="mono num">${fmtNum(r.actual_capacity_mw, 1)}</td>
-          <td class="mono num">${fmtNum(r.pred_capacity_mw, 1)}</td>
-          <td class="mono num">${fmtSigned(r.residual_capacity_mw, 1)}</td>
-          <td class="mono num">${fmtNum(r.actual_generation_gwh, 1)}</td>
-          <td class="mono num">${fmtNum(r.pred_generation_gwh, 1)}</td>
-          <td class="mono num">${fmtNum(r.actual_head_m, 1)}</td>
-          <td class="mono num">${fmtNum(r.pred_head_m, 1)}</td>
-          <td class="mono num">${r.match_distance_km !== null && r.match_distance_km !== undefined ? fmtNum(r.match_distance_km, 1) : t('status.missing')}</td>
+          <td class="num">${fmtNum(r.actual_capacity_mw, 1)}</td>
+          <td class="num">${fmtNum(r.pred_capacity_mw, 1)}</td>
+          <td class="num residual ${resClass}">${fmtSigned(r.residual_capacity_mw, 1)}</td>
+          <td class="num">${fmtNum(r.actual_generation_gwh, 1)}</td>
+          <td class="num">${fmtNum(r.pred_generation_gwh, 1)}</td>
+          <td class="num">${fmtNum(r.actual_head_m, 1)}</td>
+          <td class="num">${fmtNum(r.pred_head_m, 1)}</td>
+          <td class="num">${r.match_distance_km !== null && r.match_distance_km !== undefined ? fmtNum(r.match_distance_km, 1) : t('status.missing')}</td>
         </tr>
       `;
     })
     .join('');
 
+  const total = comp.total_plants ?? 0;
   container.innerHTML = `
     <div class="val-shell">
-      <div class="val-header">
-        <div>
-          <h2 class="val-title">${t('validation.title')}</h2>
-          <p class="val-subtitle">${t('validation.subtitle')}</p>
+      <header class="val-header">
+        <div class="val-heading">
+          <h1 class="val-title">${t('validation.title')}</h1>
+          <p class="val-subtitle">${t('validation.coverage_note', {
+            total,
+            coords: comp.with_coordinates ?? 0,
+            capacity: comp.valid_capacity ?? 0,
+            generation: comp.valid_generation ?? 0,
+            head: comp.valid_head ?? 0,
+          })}</p>
         </div>
-        <div class="val-controls">
-          <div class="segmented-control" role="group">
-            <button class="seg-btn val-scope-btn ${activeScope === 'overall' ? 'active' : ''}" data-scope="overall">${t('validation.scope_overall')}</button>
-            <button class="seg-btn val-scope-btn ${activeScope === 'mountain_diversion' ? 'active' : ''}" data-scope="mountain_diversion">${t('validation.typology_mountain')}</button>
-            <button class="seg-btn val-scope-btn ${activeScope === 'lowland_reservoir_ror' ? 'active' : ''}" data-scope="lowland_reservoir_ror">${t('validation.typology_lowland')}</button>
-          </div>
+        <div class="seg" role="group" aria-label="${esc(t('validation.col_typology'))}">
+          <button type="button" class="seg-btn val-scope-btn ${activeScope === 'overall' ? 'active' : ''}" aria-pressed="${activeScope === 'overall'}" data-scope="overall">${t('validation.scope_overall')}</button>
+          <button type="button" class="seg-btn val-scope-btn ${activeScope === 'mountain_diversion' ? 'active' : ''}" aria-pressed="${activeScope === 'mountain_diversion'}" data-scope="mountain_diversion">${t('validation.typology_mountain')}</button>
+          <button type="button" class="seg-btn val-scope-btn ${activeScope === 'lowland_reservoir_ror' ? 'active' : ''}" aria-pressed="${activeScope === 'lowland_reservoir_ror'}" data-scope="lowland_reservoir_ror">${t('validation.typology_lowland')}</button>
         </div>
-      </div>
+      </header>
 
-      <div class="val-completeness-strip">
-        <div class="val-comp-cell"><span>${t('validation.comp_total')}</span><strong>${comp.total_plants ?? 0}</strong></div>
-        <div class="val-comp-cell"><span>${t('validation.comp_coords')}</span><strong>${comp.with_coordinates ?? 0} / ${comp.total_plants ?? 0}</strong></div>
-        <div class="val-comp-cell"><span>${t('validation.comp_capacity')}</span><strong>${comp.valid_capacity ?? 0} / ${comp.total_plants ?? 0}</strong></div>
-        <div class="val-comp-cell"><span>${t('validation.comp_generation')}</span><strong>${comp.valid_generation ?? 0} / ${comp.total_plants ?? 0}</strong></div>
-        <div class="val-comp-cell"><span>${t('validation.comp_head')}</span><strong>${comp.valid_head ?? 0} / ${comp.total_plants ?? 0}</strong></div>
-      </div>
-
-      <div class="val-ceiling-note">
-        <strong>${t('validation.ceiling_label')}:</strong> ${t('validation.ceiling_note')}
-      </div>
-
-      <div class="val-metrics-row">${metricCardsHtml}</div>
+      <p class="val-note">${t('validation.ceiling_note')}</p>
 
       <div class="val-plots-row">${plotsHtml}</div>
 
-      <div class="val-legend-bar">
-        <span><i class="val-dot mountain"></i>${t('validation.typology_mountain')}</span>
-        <span><i class="val-dot lowland"></i>${t('validation.typology_lowland')}</span>
-        <span><i class="val-line-1to1"></i>${t('validation.line_1to1')}</span>
-        <span class="val-click-hint">${t('validation.click_hint')}</span>
-      </div>
-
       <div class="val-table-bar">
-        <input id="val-search-input" class="survey-input val-search" type="text" value="${esc(searchQuery)}" placeholder="${esc(t('validation.search_placeholder'))}" />
-        <span class="val-row-count">${filtered.length} / ${allResiduals.length}</span>
+        <input id="val-search-input" class="survey-input val-search" type="search" name="plant-search" autocomplete="off" spellcheck="false" value="${esc(searchQuery)}" placeholder="${esc(t('validation.search_placeholder'))}" aria-label="${esc(t('validation.search_placeholder'))}" />
+        <div class="val-legend">
+          <span><i class="val-dot mountain"></i>${t('validation.typology_mountain')}</span>
+          <span><i class="val-dot lowland"></i>${t('validation.typology_lowland')}</span>
+          <span><i class="val-line-1to1"></i>${t('validation.line_1to1')}</span>
+        </div>
+        <span class="val-row-count">${t('validation.row_count', { shown: filtered.length, total: allResiduals.length })}</span>
       </div>
 
       <div class="val-table-wrap">
         <table class="val-table">
+          <caption class="sr-only">${t('validation.click_hint')}</caption>
           <thead>
             <tr>
-              <th>ID</th>
-              <th>${t('validation.col_plant')}</th>
-              <th>${t('field.river_name')}</th>
-              <th>${t('validation.col_typology')}</th>
-              <th class="num">${t('validation.col_act_mw')}</th>
-              <th class="num">${t('validation.col_pred_mw')}</th>
-              <th class="num">${t('validation.col_res_mw')}</th>
-              <th class="num">${t('validation.col_act_gwh')}</th>
-              <th class="num">${t('validation.col_pred_gwh')}</th>
-              <th class="num">${t('validation.col_act_head')}</th>
-              <th class="num">${t('validation.col_pred_head')}</th>
-              <th class="num">${t('validation.col_dist_km')}</th>
+              <th scope="col">${t('validation.col_plant')}</th>
+              <th scope="col">${t('field.river_name')}</th>
+              <th scope="col">${t('validation.col_typology')}</th>
+              <th scope="col" class="num">${t('validation.col_act_mw')}</th>
+              <th scope="col" class="num">${t('validation.col_pred_mw')}</th>
+              <th scope="col" class="num">${t('validation.col_res_mw')}</th>
+              <th scope="col" class="num">${t('validation.col_act_gwh')}</th>
+              <th scope="col" class="num">${t('validation.col_pred_gwh')}</th>
+              <th scope="col" class="num">${t('validation.col_act_head')}</th>
+              <th scope="col" class="num">${t('validation.col_pred_head')}</th>
+              <th scope="col" class="num">${t('validation.col_dist_km')}</th>
             </tr>
           </thead>
           <tbody>${rowsHtml}</tbody>
         </table>
       </div>
+      <p class="val-hint">${t('validation.click_hint')}</p>
     </div>
   `;
 
@@ -323,14 +276,25 @@ function renderValidationView(container) {
   if (searchInput) {
     searchInput.addEventListener('input', (e) => {
       searchQuery = e.target.value;
+      const caret = e.target.selectionStart;
       renderValidationView(container);
+      const next = container.querySelector('#val-search-input');
+      next?.focus();
+      next?.setSelectionRange(caret, caret);
     });
   }
 
   container.querySelectorAll('.val-scatter-pt, .val-row').forEach((el) => {
-    el.addEventListener('click', () => {
+    const open = () => {
       const plant = byId.get(el.dataset.featureId);
       if (plant) switchToAtlasAndInspectPlant(plant);
+    };
+    el.addEventListener('click', open);
+    el.addEventListener('keydown', (ev) => {
+      if (ev.key === 'Enter' || ev.key === ' ') {
+        ev.preventDefault();
+        open();
+      }
     });
   });
 }
@@ -373,10 +337,10 @@ function buildWseSparklineSvg(observations) {
       <rect x="${padL}" y="${padT}" width="${pw}" height="${ph}" fill="#fafbfd" stroke="#c7d0d7" stroke-width="1" />
       <polyline points="${poly}" fill="none" stroke="#6b3fa0" stroke-width="1.6" />
       ${dots}
-      <text x="${padL - 4}" y="${padT + 8}" text-anchor="end" font-size="9" fill="#6c7a86" font-family="var(--font-mono)">${hi.toFixed(1)}</text>
-      <text x="${padL - 4}" y="${padT + ph}" text-anchor="end" font-size="9" fill="#6c7a86" font-family="var(--font-mono)">${lo.toFixed(1)}</text>
-      <text x="${padL}" y="${h - 4}" text-anchor="start" font-size="9" fill="#6c7a86" font-family="var(--font-mono)">${esc(firstDate)}</text>
-      <text x="${padL + pw}" y="${h - 4}" text-anchor="end" font-size="9" fill="#6c7a86" font-family="var(--font-mono)">${esc(lastDate)}</text>
+      <text x="${padL - 4}" y="${padT + 8}" text-anchor="end" font-size="10.5" fill="#3d4a55" font-family="var(--font-mono)">${hi.toFixed(1)}</text>
+      <text x="${padL - 4}" y="${padT + ph}" text-anchor="end" font-size="10.5" fill="#3d4a55" font-family="var(--font-mono)">${lo.toFixed(1)}</text>
+      <text x="${padL}" y="${h - 4}" text-anchor="start" font-size="10.5" fill="#3d4a55" font-family="var(--font-mono)">${esc(firstDate)}</text>
+      <text x="${padL + pw}" y="${h - 4}" text-anchor="end" font-size="10.5" fill="#3d4a55" font-family="var(--font-mono)">${esc(lastDate)}</text>
     </svg>
   `;
 }
@@ -439,7 +403,7 @@ function renderPassportSwotTab(panel, passport, statusBanner = null) {
     const v = passport.validation;
     const typKey = v.typology === 'mountain_diversion' ? 'validation.typology_mountain' : 'validation.typology_lowland';
     valHtml = `
-      <div class="passport-section" style="margin-top: 12px;">
+      <div class="passport-section">
         <div class="passport-section-title">${t('validation.passport_section')}</div>
         <div class="spec-grid">
           <div class="spec-label">${t('validation.col_typology')}</div><div class="spec-val">${t(typKey)}</div>

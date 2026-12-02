@@ -48,6 +48,19 @@ export function getBackboneProfile(backboneId, profile) {
   return fetchJson(`/api/backbones/${encodeURIComponent(backboneId)}/profile${buildQuery({ profile })}`);
 }
 
+export async function promoteSite(siteId, scenarioMode = 'normal') {
+  const resp = await fetch(`/api/sites/${encodeURIComponent(siteId)}/promote`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ scenario_mode: scenarioMode }),
+  });
+  const data = await resp.json().catch(() => ({}));
+  if (!resp.ok) {
+    throw new Error(data.error || `HTTP ${resp.status}`);
+  }
+  return data;
+}
+
 export function getGeojsonLayer(layer, filters = {}) {
   return fetchJson(`/api/geojson/${encodeURIComponent(layer)}${buildQuery(filters)}`);
 }

@@ -1,11 +1,22 @@
 /**
- * Upper 3D MapLibre GL terrain canvas with Martin MVT vector tiles,
+ * Full-bleed 3D MapLibre GL canvas with Martin MVT vector tiles,
  * discharge-scaled rivers, 3D vertical head curtains, and offline fallback.
+ *
+ * Calm defaults: SWOT reaches, SWOT blind zones and no-go highlighting start
+ * hidden so candidate cascades read first; the Layers popover turns them on.
  */
 
 import { getGeojsonLayer } from './api.js';
 
 const KZ_CENTER = [74.5, 46.8];
+const RIVER_COLOR = '#184e77';
+const NO_GO_COLOR = '#9a6b2f';
+
+function riverColorExpression(showExcluded) {
+  return showExcluded
+    ? ['case', ['==', ['get', 'is_excluded'], true], NO_GO_COLOR, RIVER_COLOR]
+    : RIVER_COLOR;
+}
 
 function buildKazakhstanFilterExpression(filters) {
   const expr = ['all', ['==', ['get', 'profile'], filters.profile || 'max_sustainable_energy']];
@@ -40,12 +51,18 @@ export class HydroMap {
     this.onSelectSite = onSelectSite;
     this.onSelectPlant = onSelectPlant;
     this.map = null;
+    this.ready = false;
+    this.pendingBackbone = null;
     this.fallbackMode = false;
     this.activeFilters = { profile: 'max_sustainable_energy' };
+    this.showRivers = true;
+    this.showCascades = true;
     this.showExisting = true;
     this.showCurtains = true;
-    this.showSwotReaches = true;
-    this.showBlindZones = true;
+    this.showExcluded = false;
+    this.showSwotReaches = false;
+    this.showBlindZones = false;
+    this.padding = { top: 0, right: 0, bottom: 0, left: 0 };
   }
 
   _buildBlindZoneHatchImage() {
@@ -168,12 +185,7 @@ export class HydroMap {
           source: 'river_segments',
           ...layerRef('river_segments'),
           paint: {
-            'line-color': [
-              'case',
-              ['==', ['get', 'is_excluded'], true],
-              '#9a6b2f',
-              '#184e77',
-            ],
+            'line-color': riverColorExpression(this.showExcluded),
             'line-opacity': 0.8,
             'line-width': [
               'interpolate',
@@ -315,7 +327,10 @@ export class HydroMap {
       );
     }
 
+    this.ready = true;
     this._wireInteractions();
+    this.setLayerVisibility({});
+    if (this.pendingBackbone) this.setActiveBackbone(this.pendingBackbone);
     if (!useMartin) {
       await this.refreshGeojsonFallback(this.activeFilters);
     } else {
@@ -367,7 +382,7 @@ export class HydroMap {
       this._renderSvgFallback(rivers, sites, plants, swotReaches, blindZones);
       return;
     }
-    if (!this.map) return;
+    if (!this.map || !this.ready) return;
     this.map.getSource('river_segments')?.setData(rivers);
     this.map.getSource('candidate_sites')?.setData(sites);
     this.map.getSource('candidate_site_curtains')?.setData(curtains);
@@ -382,7 +397,7 @@ export class HydroMap {
       this.refreshGeojsonFallback(filters);
       return;
     }
-    if (!this.map) return;
+    if (!this.map || !this.ready) return;
     const expr = buildKazakhstanFilterExpression(filters);
     this.map.setFilter('candidate-sites-line', expr);
     this.map.setFilter('candidate-head-curtains', expr);
@@ -393,42 +408,49 @@ export class HydroMap {
     }
   }
 
-  setLayerVisibility({ showExisting, showCurtains, showSwotReaches, showBlindZones }) {
-    if (showExisting !== undefined) this.showExisting = showExisting;
-    if (showCurtains !== undefined) this.showCurtains = showCurtains;
-    if (showSwotReaches !== undefined) this.showSwotReaches = showSwotReaches;
-    if (showBlindZones !== undefined) this.showBlindZones = showBlindZones;
-    if (!this.map) return;
-    this.map.setLayoutProperty(
-      'existing-plants-circle',
-      'visibility',
-      this.showExisting ? 'visible' : 'none'
-    );
-    this.map.setLayoutProperty(
-      'candidate-head-curtains',
-      'visibility',
-      this.showCurtains ? 'visible' : 'none'
-    );
-    if (this.map.getLayer('swot-reaches-line')) {
-      this.map.setLayoutProperty(
-        'swot-reaches-line',
-        'visibility',
-        this.showSwotReaches ? 'visible' : 'none'
-      );
+  getLayerVisibility() {
+    return {
+      showRivers: this.showRivers,
+      showCascades: this.showCascades,
+      showExisting: this.showExisting,
+      showCurtains: this.showCurtains,
+      showExcluded: this.showExcluded,
+      showSwotReaches: this.showSwotReaches,
+      showBlindZones: this.showBlindZones,
+    };
+  }
+
+  setLayerVisibility(next = {}) {
+    for (const [key, val] of Object.entries(next)) {
+      if (val !== undefined && key in this.getLayerVisibility()) this[key] = Boolean(val);
     }
-    for (const bzLayer of ['swot-blind-zones-fill', 'swot-blind-zones-outline']) {
-      if (this.map.getLayer(bzLayer)) {
-        this.map.setLayoutProperty(
-          bzLayer,
-          'visibility',
-          this.showBlindZones ? 'visible' : 'none'
-        );
+    if (!this.map || !this.ready) return;
+    const layerFlags = [
+      ['river-segments-line', this.showRivers],
+      ['candidate-sites-line', this.showCascades],
+      ['candidate-head-curtains', this.showCurtains],
+      ['existing-plants-circle', this.showExisting],
+      ['swot-reaches-line', this.showSwotReaches],
+      ['swot-blind-zones-fill', this.showBlindZones],
+      ['swot-blind-zones-outline', this.showBlindZones],
+    ];
+    for (const [layerId, visible] of layerFlags) {
+      if (this.map.getLayer(layerId)) {
+        this.map.setLayoutProperty(layerId, 'visibility', visible ? 'visible' : 'none');
       }
+    }
+    if (this.map.getLayer('river-segments-line')) {
+      this.map.setPaintProperty('river-segments-line', 'line-color', riverColorExpression(this.showExcluded));
     }
   }
 
   setActiveBackbone(profileData) {
-    if (!this.map || !profileData?.segments?.length) return;
+    this.pendingBackbone = profileData;
+    if (!this.map || !this.ready) return;
+    if (!profileData?.segments?.length) {
+      this.map.getSource('active_backbone')?.setData({ type: 'FeatureCollection', features: [] });
+      return;
+    }
     const coords = profileData.segments.map((s) => [s.mid_lon, s.mid_lat]);
     this.map.getSource('active_backbone')?.setData({
       type: 'FeatureCollection',
@@ -443,7 +465,7 @@ export class HydroMap {
   }
 
   setHoverCursor(lon, lat) {
-    if (!this.map) return;
+    if (!this.map || !this.ready) return;
     const src = this.map.getSource('hover_cursor');
     if (!src) return;
     if (lon === null || lat === null) {
@@ -462,20 +484,36 @@ export class HydroMap {
     });
   }
 
+  /** Screen-space insets (px) covered by overlays such as the Site Passport or the profile drawer. */
+  setPadding(padding) {
+    this.padding = { ...this.padding, ...padding };
+  }
+
   flyTo({ lon, lat, zoom = 10.5, pitch = 56, bearing = -20 }) {
-    if (!this.map) return;
+    if (!this.map || !Number.isFinite(Number(lon)) || !Number.isFinite(Number(lat))) return;
+    const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
     this.map.flyTo({
-      center: [lon, lat],
+      center: [Number(lon), Number(lat)],
       zoom,
       pitch,
       bearing,
-      duration: 900,
+      padding: this.padding,
+      duration: reduceMotion ? 0 : 900,
     });
   }
 
   setPitch(pitch) {
     if (!this.map) return;
     this.map.easeTo({ pitch, duration: 450 });
+  }
+
+  zoomBy(delta) {
+    if (!this.map) return;
+    this.map.easeTo({ zoom: this.map.getZoom() + delta, duration: 300 });
+  }
+
+  resize() {
+    this.map?.resize();
   }
 
   _initSvgFallback() {
@@ -491,7 +529,7 @@ export class HydroMap {
     const parts = [
       '<defs><pattern id="svg-blind-hatch" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="8" stroke="#6b3fa0" stroke-width="1.4" stroke-opacity="0.55" /></pattern></defs>',
     ];
-    for (const f of blindZones?.features || []) {
+    for (const f of this.showBlindZones ? blindZones?.features || [] : []) {
       const ring = f.geometry?.coordinates?.[0] || [];
       const pts = ring.map(([x, y]) => `${projX(x).toFixed(1)},${projY(y).toFixed(1)}`).join(' ');
       if (pts) parts.push(`<polygon points="${pts}" fill="url(#svg-blind-hatch)" stroke="#6b3fa0" stroke-width="1" stroke-dasharray="3 2" />`);
@@ -500,7 +538,7 @@ export class HydroMap {
       const pts = (f.geometry.coordinates || []).map(([x, y]) => `${projX(x).toFixed(1)},${projY(y).toFixed(1)}`).join(' ');
       if (pts) parts.push(`<polyline points="${pts}" fill="none" stroke="#184e77" stroke-width="1.2" opacity="0.6" />`);
     }
-    for (const f of swotReaches?.features || []) {
+    for (const f of this.showSwotReaches ? swotReaches?.features || [] : []) {
       const pts = (f.geometry.coordinates || []).map(([x, y]) => `${projX(x).toFixed(1)},${projY(y).toFixed(1)}`).join(' ');
       if (pts) parts.push(`<polyline points="${pts}" fill="none" stroke="#6b3fa0" stroke-width="2.6" opacity="0.9" />`);
     }

@@ -390,12 +390,6 @@ function attachToPortal() {
 }
 
 if (!attachToPortal()) {
-  // Poll briefly during initial bootstrap until `window.HydroPortal` is exposed by app.js
-  let attempts = 0;
-  const timer = window.setInterval(() => {
-    attempts += 1;
-    if (attachToPortal() || attempts > 80) {
-      window.clearInterval(timer);
-    }
-  }, 25);
+  // app.js announces the extension API once it is exposed.
+  window.addEventListener('hydro:portal-ready', attachToPortal, { once: true });
 }

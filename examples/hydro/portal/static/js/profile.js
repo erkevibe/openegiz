@@ -1,10 +1,32 @@
 /**
- * Permanent synchronized lower CAD longitudinal river elevation & cascade profile (elevation x km).
+ * On-demand longitudinal river profile drawer (elevation x km), synchronized with the map.
  */
 
-import { t } from './i18n.js';
+import { t, tn } from './i18n.js';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
+const AXIS_INK = '#3d4a55';
+const AXIS_FONT = 'IBM Plex Mono, ui-monospace, monospace';
+
+/** Round tick values on a 1 / 2 / 5 x 10^n ladder covering [min, max] (d3-style step choice). */
+export function niceTicks(min, max, target = 5) {
+  const span = Math.max(1e-9, max - min);
+  const raw = span / Math.max(1, target);
+  const mag = 10 ** Math.floor(Math.log10(raw));
+  const err = raw / mag;
+  const step = mag * (err >= 7.07 ? 10 : err >= 3.16 ? 5 : err >= 1.41 ? 2 : 1);
+  const start = Math.ceil(min / step) * step;
+  const ticks = [];
+  for (let v = start; v <= max + step * 1e-6; v += step) {
+    ticks.push(Number(v.toFixed(6)));
+  }
+  return { ticks, step };
+}
+
+function fmtTick(v, step) {
+  const digits = step < 1 ? Math.min(2, Math.ceil(-Math.log10(step))) : 0;
+  return v.toLocaleString('en-US', { minimumFractionDigits: digits, maximumFractionDigits: digits });
+}
 
 function el(tag, attrs = {}, textContent = null) {
   const node = document.createElementNS(SVG_NS, tag);
@@ -51,13 +73,13 @@ export class HydroCadProfile {
     }
 
     const d = this.data;
-    this.metaEl.textContent = t('cad.backbone_meta', {
+    const stepCount = (d.cascade_steps || []).length;
+    this.metaEl.textContent = `${t('cad.backbone_meta', {
       id: d.backbone_id,
       length: d.total_length_km.toFixed(1),
-      elev_max: Math.round(d.max_elevation_m),
-      elev_min: Math.round(d.min_elevation_m),
-      steps: d.cascade_steps.length,
-    });
+      elev_max: Math.round(d.max_elevation_m).toLocaleString('en-US'),
+      elev_min: Math.round(d.min_elevation_m).toLocaleString('en-US'),
+    })} · ${tn('cad.steps', stepCount)}`;
     this.readoutEl.textContent = t('cad.hover_hint');
 
     const rect = this.svg.getBoundingClientRect();
@@ -65,13 +87,16 @@ export class HydroCadProfile {
     const height = Math.max(150, Math.round(rect.height || 200));
     this.svg.setAttribute('viewBox', `0 0 ${width} ${height}`);
 
-    const pad = { top: 14, right: 20, bottom: 28, left: 60 };
+    const pad = { top: 14, right: 20, bottom: 34, left: 64 };
     const plotW = width - pad.left - pad.right;
     const plotH = height - pad.top - pad.bottom;
 
     const maxKm = Math.max(1, d.total_length_km);
-    const elevMin = Math.floor(d.min_elevation_m / 50) * 50;
-    const elevMax = Math.max(elevMin + 50, Math.ceil(d.max_elevation_m / 50) * 50);
+    const yScale = niceTicks(d.min_elevation_m, d.max_elevation_m, 4);
+    const elevMin = Math.floor(d.min_elevation_m / yScale.step) * yScale.step;
+    const elevMax = Math.max(elevMin + yScale.step, Math.ceil(d.max_elevation_m / yScale.step) * yScale.step);
+    const yTickValues = niceTicks(elevMin, elevMax, 4).ticks;
+    const xScale = niceTicks(0, maxKm, Math.max(3, Math.round(plotW / 140)));
 
     const xOf = (km) => pad.left + (km / maxKm) * plotW;
     const yOf = (elev) => pad.top + (1 - (elev - elevMin) / (elevMax - elevMin)) * plotH;
@@ -101,10 +126,7 @@ export class HydroCadProfile {
 
     // Drafting gridlines (Y elevation + X km)
     const gridGroup = el('g');
-    const yTicks = 4;
-    for (let i = 0; i <= yTicks; i++) {
-      const frac = i / yTicks;
-      const elevVal = elevMin + frac * (elevMax - elevMin);
+    for (const elevVal of yTickValues) {
       const y = yOf(elevVal);
       gridGroup.appendChild(
         el('line', {
@@ -121,20 +143,18 @@ export class HydroCadProfile {
           'text',
           {
             x: pad.left - 7,
-            y: y + 3.5,
+            y: y + 4,
             'text-anchor': 'end',
-            fill: '#4a5863',
-            'font-family': 'IBM Plex Mono, monospace',
-            'font-size': 10,
+            fill: AXIS_INK,
+            'font-family': AXIS_FONT,
+            'font-size': 11,
           },
-          `${Math.round(elevVal)}`
+          fmtTick(elevVal, yScale.step)
         )
       );
     }
 
-    const xTicks = 6;
-    for (let i = 0; i <= xTicks; i++) {
-      const kmVal = (i / xTicks) * maxKm;
+    for (const kmVal of xScale.ticks) {
       const x = xOf(kmVal);
       gridGroup.appendChild(
         el('line', {
@@ -151,13 +171,13 @@ export class HydroCadProfile {
           'text',
           {
             x,
-            y: height - pad.bottom + 14,
+            y: height - pad.bottom + 15,
             'text-anchor': 'middle',
-            fill: '#4a5863',
-            'font-family': 'IBM Plex Mono, monospace',
-            'font-size': 10,
+            fill: AXIS_INK,
+            'font-family': AXIS_FONT,
+            'font-size': 11,
           },
-          `${kmVal.toFixed(1)}`
+          fmtTick(kmVal, xScale.step)
         )
       );
     }
@@ -170,8 +190,8 @@ export class HydroCadProfile {
           x: pad.left + plotW / 2,
           y: height - 3,
           'text-anchor': 'middle',
-          fill: '#6c7a86',
-          'font-size': 10,
+          fill: AXIS_INK,
+          'font-size': 11,
           'font-weight': 600,
         },
         t('cad.axis_distance')
@@ -181,13 +201,13 @@ export class HydroCadProfile {
       el(
         'text',
         {
-          x: 12,
+          x: 13,
           y: pad.top + plotH / 2,
           'text-anchor': 'middle',
-          fill: '#6c7a86',
-          'font-size': 10,
+          fill: AXIS_INK,
+          'font-size': 11,
           'font-weight': 600,
-          transform: `rotate(-90 12 ${pad.top + plotH / 2})`,
+          transform: `rotate(-90 13 ${pad.top + plotH / 2})`,
         },
         t('cad.axis_elevation')
       )
@@ -311,7 +331,7 @@ export class HydroCadProfile {
         })
       );
 
-      if (x2 - x1 >= 26) {
+      if (x2 - x1 >= 40) {
         g.appendChild(
           el(
             'text',
@@ -320,8 +340,8 @@ export class HydroCadProfile {
               y: Math.max(pad.top + 10, yIntake - 4),
               'text-anchor': 'middle',
               fill: '#172026',
-              'font-family': 'IBM Plex Mono, monospace',
-              'font-size': 9.5,
+              'font-family': AXIS_FONT,
+              'font-size': 11,
               'font-weight': 600,
             },
             `${step.power_mw.toFixed(1)} MW`
