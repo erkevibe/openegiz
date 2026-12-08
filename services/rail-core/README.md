@@ -1,9 +1,9 @@
 # rail-core: pure domain logic
 
 Scoring, identity resolution and Twin state projection for the rail wagon
-digital twin. This package is deliberately narrow: no database, no MQTT, no
-HTTP, no filesystem and no network. It contains only deterministic functions
-over validated observations.
+digital twin. The domain modules carry no database, MQTT, HTTP, filesystem or
+network code; transports live only in `rail_core/adapters/`. Everything over
+validated observations is deterministic and clock-free.
 
 The binding decisions are [ADR-0011](../../docs/adr/0011-rail-observations-vs-twin-state.md)
 (observations are the source of truth, the Twin is a projection) and
@@ -22,7 +22,51 @@ check digit, namespace). The wire formats are
 | `rail_core/fusion.py` | evidence weight, presence score, identity votes |
 | `rail_core/state.py` | status projection, conflict detection, Twin payload |
 | `rail_core/explain.py` | factor breakdown behind the confidence value |
+| `rail_core/pipeline.py` | ingest orchestration: store, resolve, assess, publish |
+| `rail_core/ports.py` | `ObservationStore`, `ProjectionPublisher`, `Clock` protocols |
+| `rail_core/adapters/` | psycopg 3 store, MQTT publisher, Twin bootstrap |
 | `tests/` | unittest suites and an in-repo projection validator |
+
+## Pipeline
+
+`rail_core/pipeline.py` orchestrates one delivered observation and performs no
+I/O of its own: the store, publisher and clock are injected through the
+protocols in `rail_core/ports.py`. `ObservationPipeline.handle_observation(raw,
+received_at)` runs a fixed sequence:
+
+1. validate the payload with `load_observation`;
+2. derive the dedup key with `dedup.dedup_key`;
+3. store the observation, idempotent on that key;
+4. resolve claimed and candidate numbers to eight-digit wagon numbers;
+5. append identity links;
+6. take the claimed wagon as the affected wagon;
+7. load that wagon's 24 h window from the store;
+8. assess the state with `state.assess_state`;
+9. build the projection and publish it when the throttle allows.
+
+Outcomes are `accepted`, `duplicate`, `invalid` and `stale_ingest`. An
+observation older than 26 h relative to the injected `received_at` is stored and
+linked, reported as `stale_ingest`, and never projected.
+
+Throttling: at most one publish per wagon per two seconds of observation time,
+unless the status changes, which always publishes. The comparison uses
+`observed_at`, never the wall clock.
+
+Process-local state, lost on restart: the throttle table (last published status
+and observation time per wagon) and the projection version counter. After a
+restart one extra publish per wagon may happen, and versions restart at 1, so a
+Twin written before the restart carries a higher `projection_version` than a
+rebuilt one until the counter catches up. Nothing else is cached: the
+observation log is the source of truth and replay rebuilds every projection.
+
+Adapters: `rail_core/adapters/postgres.py` (`psycopg[binary]`) writes
+`rail.observation` and `rail.observation_link` using the schema column names;
+`rail_core/adapters/mqtt.py` (`paho-mqtt`) publishes the six features as plain
+JSON at QoS 1 and can create a missing Twin through the Extended API with
+urllib. Both imports are optional. The PostGIS schema has no column for
+`location.station_code` or `heading_deg`, so the Postgres adapter keeps them in
+the open `attributes` jsonb under the reserved key `_rail_core_location` and
+strips it again on load.
 
 ## Observation loading
 
@@ -191,7 +235,8 @@ python -m unittest discover -s services/rail-core/tests -v
 ```
 
 Standard library only. Python 3.11 or newer. `jsonschema` is optional and only
-adds the real-contract check.
+adds the real-contract check. The adapters need `requirements.txt`
+(`psycopg[binary]`, `paho-mqtt`) but the tests use fakes for both ports.
 
 ## Determinism
 
