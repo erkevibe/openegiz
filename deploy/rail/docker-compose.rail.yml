@@ -43,7 +43,7 @@ services:
       RAIL_SEED: ${RAIL_SEED:-1}
     volumes:
       - ../../services/rail-geo/sql:/sql:ro
-      - ./migrate.sh:/migrate.sh:ro
+      - ../rail/migrate.sh:/migrate.sh:ro
     entrypoint: ["/bin/sh", "/migrate.sh"]
     restart: "no"
 
@@ -57,7 +57,7 @@ services:
       DITTO_USER: ditto
       DITTO_PASSWORD: ${DITTO_PASSWORD:?}
     volumes:
-      - ./bootstrap-policy.sh:/bootstrap-policy.sh:ro
+      - ../rail/bootstrap-policy.sh:/bootstrap-policy.sh:ro
     entrypoint: ["/bin/sh", "/bootstrap-policy.sh"]
     restart: "no"
 
@@ -75,7 +75,7 @@ services:
       RAIL_POSTGIS_HOST: rail-postgis
       RAIL_READER_PASSWORD: ${RAIL_READER_PASSWORD:?}
     volumes:
-      - ./bootstrap-grafana.sh:/bootstrap-grafana.sh:ro
+      - ../rail/bootstrap-grafana.sh:/bootstrap-grafana.sh:ro
     entrypoint: ["/bin/sh", "/bootstrap-grafana.sh"]
     restart: "no"
 
