@@ -45,10 +45,17 @@ class _BootstrapPublisher:
     anyway, because a later observation will retry the bootstrap.
     """
 
-    def __init__(self, inner: Any, api_base: str, token: str | None = None) -> None:
+    def __init__(
+        self,
+        inner: Any,
+        api_base: str,
+        token: str | None = None,
+        basic: tuple[str, str] | None = None,
+    ) -> None:
         self._inner = inner
         self._api_base = api_base
         self._token = token
+        self._basic = basic
         self._seen: set[str] = set()
 
     def publish(self, wagon_number: str, projection: Mapping[str, Any]) -> None:
@@ -57,7 +64,11 @@ class _BootstrapPublisher:
 
             try:
                 publish_thing_bootstrap(
-                    self._api_base, wagon_number, projection, token=self._token
+                    self._api_base,
+                    wagon_number,
+                    projection,
+                    token=self._token,
+                    basic=self._basic,
                 )
             except Exception as exc:  # noqa: BLE001 - transport failure must not drop the projection
                 LOG.warning("twin bootstrap failed for %s: %s", wagon_number, exc)
@@ -99,9 +110,16 @@ def build_pipeline() -> tuple[ObservationPipeline, Any]:
         client_id=_env("RAIL_MQTT_CLIENT_ID", "rail-core"),
     )
     publisher.connect()
-    api_base = _env("RAIL_EXTENDED_API")
-    if api_base:
-        publisher = _BootstrapPublisher(publisher, api_base, _env("RAIL_EXTENDED_TOKEN") or None)
+    ditto_base = _env("RAIL_DITTO_URL")
+    if ditto_base:
+        publisher = _BootstrapPublisher(
+            publisher,
+            ditto_base,
+            _env("RAIL_DITTO_TOKEN") or None,
+            (_env("RAIL_DITTO_USER"), _env("RAIL_DITTO_PASSWORD"))
+            if _env("RAIL_DITTO_USER")
+            else None,
+        )
     pipeline = ObservationPipeline(
         store=store,
         publisher=publisher,
@@ -160,7 +178,7 @@ def main() -> int:
             "observation outcome=%s event=%s wagons=%s published=%s",
             result.outcome,
             result.event_id,
-            ",".join(result.wagons) or "-",
+            ",".join(result.wagon_numbers) or "-",
             result.published,
         )
 

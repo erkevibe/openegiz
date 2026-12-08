@@ -10,11 +10,18 @@ from rail_core.dedup import WindowedDeduplicator, dedup_key, unique_observations
 
 
 class DedupKeyTests(unittest.TestCase):
-    def test_sequence_key_wins_over_event_id(self) -> None:
+    def test_sequence_key_includes_the_detection_instant(self) -> None:
         first = support.make_observation(id_index=1, sequence=7)
         second = support.make_observation(id_index=2, sequence=7)
-        self.assertEqual(dedup_key(first), "source:cam-test-01:7")
+        self.assertEqual(
+            dedup_key(first), "source:cam-test-01:7:2026-12-09T12:00:00+00:00"
+        )
         self.assertEqual(dedup_key(second), dedup_key(first))
+
+    def test_restarted_sequence_is_not_a_duplicate(self) -> None:
+        first = support.make_observation(id_index=5, sequence=1)
+        later = support.make_observation(id_index=6, sequence=1, age_seconds=3600)
+        self.assertNotEqual(dedup_key(first), dedup_key(later))
 
     def test_event_id_is_the_fallback(self) -> None:
         observation = support.make_observation(id_index=3)

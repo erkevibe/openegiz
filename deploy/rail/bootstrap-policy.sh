@@ -15,8 +15,15 @@ policy_id="rail:basic_policy"
 url="$DITTO_URL/api/2/policies/$policy_id"
 auth="$DITTO_USER:$DITTO_PASSWORD"
 
-status=$(curl --silent --show-error --max-time 30 --output /dev/null --write-out '%{http_code}' \
-  --user "$auth" "$url")
+i=0
+status=""
+while [ "$i" -lt 40 ]; do
+  status=$(curl --silent --show-error --max-time 30 --output /dev/null --write-out '%{http_code}' \
+    --user "$auth" "$url" || true)
+  [ "$status" = "200" ] || [ "$status" = "404" ] && break
+  i=$((i + 1))
+  sleep 3
+done
 
 if [ "$status" = "200" ]; then
   echo "rail-bootstrap: $policy_id already exists"

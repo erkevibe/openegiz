@@ -53,7 +53,7 @@ services:
       ditto-nginx:
         condition: service_healthy
     environment:
-      DITTO_URL: http://ditto-nginx:8080
+      DITTO_URL: http://ditto-nginx:80
       DITTO_USER: ditto
       DITTO_PASSWORD: ${DITTO_PASSWORD:?}
     volumes:
@@ -97,7 +97,9 @@ services:
       RAIL_PGPASSWORD: ${RAIL_CORE_PASSWORD:?set RAIL_CORE_PASSWORD in deploy/compose/.env}
       RAIL_MQTT_HOST: mosquitto
       RAIL_MQTT_PORT: "1883"
-      RAIL_EXTENDED_API: http://extended-api:8080
+      RAIL_DITTO_URL: http://ditto-nginx:80
+      RAIL_DITTO_USER: ditto
+      RAIL_DITTO_PASSWORD: ${DITTO_PASSWORD:?}
       RAIL_LOG_LEVEL: ${RAIL_LOG_LEVEL:-INFO}
 
 volumes:

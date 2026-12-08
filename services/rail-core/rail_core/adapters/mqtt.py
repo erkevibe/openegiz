@@ -6,13 +6,15 @@ payload is the plain-JSON feature object the OpenEgiz SDK writes to
 so only the six contract features are published and never the whole Thing
 document (ADR-0011, contracts/rail/asyncapi.yaml).
 
-The bootstrap helper creates a missing Twin through the Extended API with the
-standard library only. It is deliberately small: GET, and POST when the GET is a
-404. It is not a general purpose client.
+The bootstrap helper creates a missing Twin with the standard library only. It
+talks to the Ditto gateway when basic credentials are supplied, because the
+Extended API rejects the restricted _isType attribute the Twin contract needs.
+It is deliberately small: GET, and PUT when the GET is a 404.
 """
 
 from __future__ import annotations
 
+import base64
 import json
 import urllib.error
 import urllib.parse
@@ -122,13 +124,24 @@ class MqttProjectionPublisher:
             self._client = None
 
 
-def _request(url: str, token: str | None, data: bytes | None = None) -> urllib.request.Request:
+def _request(
+    url: str,
+    token: str | None,
+    data: bytes | None = None,
+    *,
+    method: str | None = None,
+    basic: tuple[str, str] | None = None,
+) -> urllib.request.Request:
     headers = {"Accept": "application/json"}
     if data is not None:
         headers["Content-Type"] = "application/json"
-    if token:
+    if basic is not None:
+        raw = f"{basic[0]}:{basic[1]}".encode("utf-8")
+        headers["Authorization"] = "Basic " + base64.b64encode(raw).decode("ascii")
+    elif token:
         headers["Authorization"] = f"Bearer {token}"
-    method = "POST" if data is not None else "GET"
+    if method is None:
+        method = "PUT" if data is not None and basic is not None else ("POST" if data is not None else "GET")
     return urllib.request.Request(url, data=data, headers=headers, method=method)
 
 
@@ -138,24 +151,38 @@ def publish_thing_bootstrap(
     projection: Mapping[str, Any],
     *,
     token: str | None = None,
+    basic: tuple[str, str] | None = None,
     timeout: float = 10.0,
 ) -> bool:
-    """Create the wagon Twin through the Extended API when it does not exist.
+    """Create the wagon Twin when it does not exist.
+
+    ``api_base`` is either the Extended API root or the Ditto gateway root; when
+    ``basic`` credentials are given the call goes straight to Ditto's
+    ``/api/2/things`` endpoint, because the Extended API rejects the restricted
+    ``_isType`` attribute that the Twin contract requires.
 
     Returns True when a Twin was created, False when it already existed. Only a
     404 falls through to creation; any other HTTP error propagates.
     """
     base = api_base.rstrip("/")
     twin = thing_id(wagon_number)
-    lookup = f"{base}/api/v1/twins/{urllib.parse.quote(twin, safe='')}"
+    quoted = urllib.parse.quote(twin, safe="")
+    if basic is not None:
+        lookup = f"{base}/api/2/things/{quoted}"
+        create_url = lookup
+    else:
+        lookup = f"{base}/api/v1/twins/{quoted}"
+        create_url = f"{base}/api/v1/twins"
     try:
-        with urllib.request.urlopen(_request(lookup, token), timeout=timeout) as response:
+        with urllib.request.urlopen(
+            _request(lookup, token, basic=basic), timeout=timeout
+        ) as response:
             if response.status == 200:
                 return False
     except urllib.error.HTTPError as exc:
         if exc.code != 404:
             raise
     body = json.dumps({"thingId": twin, **projection}, sort_keys=True).encode("utf-8")
-    create = _request(f"{base}/api/v1/twins", token, body)
+    create = _request(create_url, token, body, basic=basic)
     with urllib.request.urlopen(create, timeout=timeout) as response:
-        return response.status in (200, 201)
+        return response.status in (200, 201, 204)

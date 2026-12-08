@@ -40,7 +40,7 @@ REPO_ROOT = os.path.abspath(os.path.join(HERE, "..", ".."))
 OBSERVATION_SCHEMA = os.path.join(REPO_ROOT, "contracts", "rail", "observation-1.0.schema.json")
 
 SCHEMA_VERSION: Final = "1.0"
-SIM_START: Final = datetime(2026, 12, 9, 8, 0, 0, tzinfo=timezone.utc)
+SIM_START = datetime(2026, 12, 9, 8, 0, 0, tzinfo=timezone.utc)
 LAT_M_PER_DEG: Final = 111132.0
 LON_M_PER_DEG: Final = 111320.0 * math.cos(math.radians(43.2))
 
@@ -1002,6 +1002,20 @@ def _positive_int(text: str) -> int:
     return value
 
 
+def _resolve_start(text: str) -> datetime:
+    """Return the first simulated instant, anchored to now when asked."""
+    if text.strip().lower() == "now":
+        moment = datetime.now(timezone.utc).replace(second=0, microsecond=0)
+        return moment - timedelta(minutes=5)
+    try:
+        parsed = datetime.fromisoformat(text.replace("Z", "+00:00"))
+    except ValueError as exc:
+        raise SystemExit(f"--start must be an ISO instant or 'now', got {text!r}") from exc
+    if parsed.tzinfo is None:
+        raise SystemExit("--start must carry a timezone offset or Z")
+    return parsed.astimezone(timezone.utc)
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(
         description=__doc__,
@@ -1020,7 +1034,13 @@ def main() -> int:
     parser.add_argument("--rate", type=_positive_int, default=20,
                         help="maximum observations per simulated second (default 20)")
     parser.add_argument("--network", default=os.path.join(HERE, "network.geojson"))
+    parser.add_argument("--start", default="2026-12-09T08:00:00Z",
+                        help="first simulated instant in UTC, or 'now' to anchor the run "
+                             "to the current time minus five minutes (default 2026-12-09T08:00:00Z)")
     args = parser.parse_args()
+
+    global SIM_START
+    SIM_START = _resolve_start(args.start)
 
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 

@@ -58,7 +58,7 @@ INSERT INTO rail.observation (
     %(raw_ref)s, %(fingerprint)s::jsonb, %(attributes)s::jsonb,
     %(connector_version)s, %(correlation_id)s::uuid, %(dedup_key)s
 )
-ON CONFLICT (dedup_key) DO NOTHING
+ON CONFLICT DO NOTHING
 RETURNING event_id
 """
 
@@ -202,7 +202,9 @@ class PostgresObservationStore:
         with self._connection.cursor() as cursor:
             cursor.execute(_INSERT_OBSERVATION, params)
             row = cursor.fetchone()
-        return str(row[0]) if row is not None else None
+        if row is None:
+            return None
+        return str(row["event_id"])
 
     def link(
         self,

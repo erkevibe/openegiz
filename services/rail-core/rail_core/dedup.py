@@ -1,9 +1,14 @@
 """Deduplication of rail observations.
 
-The canonical deduplication key is ``(source.id, source.sequence)`` when the
-source provides a sequence, and ``event_id`` otherwise. The windowed
-deduplicator is in-memory only: the store keeps the permanent record, this
-module protects one analysis run from redelivery and replay noise.
+The canonical deduplication key combines the source, its sequence number and the
+observation instant. Sequence numbers alone are not enough: a reader that
+reboots or a simulator that restarts begins again at zero, and keying on
+``(source, sequence)`` would silently discard the first detections of the new
+session. Including ``observed_at`` keeps a true redelivery (same detection, same
+time) a duplicate while a reused counter does not collide.
+
+The windowed deduplicator is in-memory only: the store keeps the permanent
+record, this module protects one analysis run from redelivery and replay noise.
 
 All time arguments are explicit floats in epoch seconds. Nothing here reads a
 clock.
@@ -11,6 +16,7 @@ clock.
 
 from __future__ import annotations
 
+from datetime import timezone
 from typing import Final, Iterable, Sequence
 
 from .observation import Observation
@@ -19,10 +25,16 @@ DEFAULT_WINDOW_SECONDS: Final = 86400.0
 
 
 def dedup_key(observation: Observation) -> str:
-    """Return the deduplication key for one observation."""
+    """Return the deduplication key for one observation.
+
+    A source that provides a sequence gets a key over the source, the sequence
+    and the detection instant. Without a sequence, the producer's event id is
+    the only identity available.
+    """
     sequence = observation.source.sequence
     if sequence is not None:
-        return f"source:{observation.source.id}:{sequence}"
+        stamp = observation.observed_at.astimezone(timezone.utc).isoformat()
+        return f"source:{observation.source.id}:{sequence}:{stamp}"
     return f"event:{observation.event_id}"
 
 
