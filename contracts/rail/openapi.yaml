@@ -1,0 +1,339 @@
+openapi: 3.1.0
+info:
+  title: OpenEgiz Rail API
+  version: 0.1.0
+  description: |
+    Command and query surface for the rail layer. Reached from Grafana through the
+    Identity Proxy (`rail/...` resource path), so every request carries the
+    signed-in user's own access token (ADR-0012). Reads that Grafana can express
+    in SQL do not go through this API; they use the provisioned PostgreSQL
+    datasource instead.
+
+    Roles: `rail-viewers` (read), `rail-dispatchers` (confirm, annotate),
+    `rail-admins` (sensor inventory, replays).
+servers:
+  - url: http://127.0.0.1:8087/api/v1
+    description: Local Dev Profile
+
+security:
+  - bearerAuth: []
+
+tags:
+  - name: twins
+    description: Wagon state and its provenance.
+  - name: observations
+    description: Manual and replay ingestion.
+  - name: sensors
+    description: Sensor inventory and coverage.
+  - name: admin
+    description: Rebuilds and consistency checks.
+
+paths:
+  /twins:
+    get:
+      tags: [twins]
+      summary: Search wagons by number, status, polygon or bounding box.
+      parameters:
+        - name: q
+          in: query
+          description: Number prefix or free text over the wagon attributes.
+          schema: { type: string, maxLength: 64 }
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [UNKNOWN, OBSERVED, CONFIRMED, STALE, CONFLICT]
+        - name: bbox
+          in: query
+          description: minLon,minLat,maxLon,maxLat in WGS84.
+          schema: { type: string, pattern: '^-?[0-9.]+(,-?[0-9.]+){3}$' }
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 500, default: 100 }
+      responses:
+        '200':
+          description: Matching wagons.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, total]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: '#/components/schemas/WagonSummary' }
+                  total: { type: integer, minimum: 0 }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /twins/{wagon}:
+    get:
+      tags: [twins]
+      summary: Wagon detail with confidence factors and open conflicts.
+      parameters:
+        - $ref: '#/components/parameters/wagon'
+      responses:
+        '200':
+          description: Twin projection plus evidence summary.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/WagonDetail' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /twins/{wagon}/observations:
+    get:
+      tags: [twins]
+      summary: Observation log for a wagon, newest first.
+      parameters:
+        - $ref: '#/components/parameters/wagon'
+        - name: from
+          in: query
+          schema: { type: string, format: date-time }
+        - name: to
+          in: query
+          schema: { type: string, format: date-time }
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 1000, default: 200 }
+      responses:
+        '200':
+          description: Observations with provenance.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/ObservationSummary' }
+
+  /twins/{wagon}/confirmations:
+    post:
+      tags: [twins]
+      summary: Operator confirms or rejects an identity claim.
+      description: |
+        Appends a manual observation and triggers re-projection. Never edits
+        history. Requires `rail-dispatchers`.
+      parameters:
+        - $ref: '#/components/parameters/wagon'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [decision, observation_id]
+              properties:
+                decision: { type: string, enum: [confirm, reject] }
+                observation_id: { type: string, format: uuid }
+                note: { type: string, maxLength: 500 }
+      responses:
+        '202':
+          description: Accepted; the projection updates asynchronously.
+        '409':
+          description: The observation is already resolved.
+
+  /observations:
+    post:
+      tags: [observations]
+      summary: Ingest a manual or legacy observation.
+      description: |
+        The body must validate against observation-1.0.schema.json. Idempotent on
+        `event_id`. Requires `rail-dispatchers` or a connector's service identity.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '../../contracts/rail/observation-1.0.schema.json'
+      responses:
+        '201':
+          description: Stored.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  event_id: { type: string, format: uuid }
+                  duplicate: { type: boolean }
+        '422':
+          description: Schema validation failed.
+
+  /sensors:
+    get:
+      tags: [sensors]
+      summary: Sensor inventory with last-seen health and coverage.
+      responses:
+        '200':
+          description: Sensors.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Sensor' }
+
+  /sensors/{sensorId}:
+    put:
+      tags: [sensors]
+      summary: Create or update a sensor.
+      description: Requires `rail-admins`.
+      parameters:
+        - name: sensorId
+          in: path
+          required: true
+          schema: { type: string, maxLength: 64 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Sensor' }
+      responses:
+        '200': { description: Stored. }
+
+  /coverage:
+    get:
+      tags: [sensors]
+      summary: Coverage gaps for a bounding box or polygon.
+      parameters:
+        - name: bbox
+          in: query
+          required: true
+          schema: { type: string, pattern: '^-?[0-9.]+(,-?[0-9.]+){3}$' }
+        - name: horizon_h
+          in: query
+          description: Only consider observations within this window.
+          schema: { type: integer, minimum: 1, maximum: 720, default: 24 }
+      responses:
+        '200':
+          description: Segments with observation density and gap classification.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  segments:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        track_id: { type: string }
+                        length_m: { type: number }
+                        observations: { type: integer }
+                        gap: { type: string, enum: [none, thin, blind] }
+                        geometry:
+                          type: object
+                          description: GeoJSON LineString.
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /admin/projections/{wagon}:
+    post:
+      tags: [admin]
+      summary: Rebuild one projection from the observation log.
+      description: Requires `rail-admins`. Idempotent.
+      parameters:
+        - $ref: '#/components/parameters/wagon'
+      responses:
+        '202': { description: Rebuild queued. }
+
+  /health:
+    get:
+      security: []
+      responses:
+        '200':
+          description: Service and dependency health.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: string, enum: [ok, degraded, down] }
+                  db: { type: string }
+                  mqtt: { type: string }
+                  version: { type: string }
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Identity Proxy forwards the Grafana user's IdP access token.
+
+  parameters:
+    wagon:
+      name: wagon
+      in: path
+      required: true
+      description: 7-digit wagon number.
+      schema: { type: string, pattern: '^[0-9]{7}$' }
+
+  responses:
+    Unauthorized:
+      description: Missing or invalid token, or no rail role.
+    NotFound:
+      description: Wagon unknown.
+
+  schemas:
+    WagonSummary:
+      type: object
+      required: [wagon_number, status, confidence]
+      properties:
+        wagon_number: { type: string, pattern: '^[0-9]{7}$' }
+        status: { type: string, enum: [UNKNOWN, OBSERVED, CONFIRMED, STALE, CONFLICT] }
+        confidence: { type: number, minimum: 0, maximum: 1 }
+        last_seen: { type: string, format: date-time }
+        track_id: { type: string }
+        chainage_m: { type: number }
+        lat: { type: number }
+        lon: { type: number }
+
+    WagonDetail:
+      allOf:
+        - $ref: '#/components/schemas/WagonSummary'
+        - type: object
+          required: [identity, factors, conflicts]
+          properties:
+            identity:
+              type: object
+              properties:
+                method: { type: string }
+                conflicting_sources: { type: array, items: { type: string } }
+            factors:
+              type: object
+              additionalProperties: true
+              description: Multipliers behind the confidence score, for explainability.
+            conflicts:
+              type: array
+              items:
+                type: object
+                properties:
+                  observation_id: { type: string, format: uuid }
+                  source_id: { type: string }
+                  claim: { type: string }
+                  observed_at: { type: string, format: date-time }
+
+    ObservationSummary:
+      type: object
+      required: [event_id, observed_at, source_type, identity_confidence]
+      properties:
+        event_id: { type: string, format: uuid }
+        observed_at: { type: string, format: date-time }
+        source_type: { type: string }
+        source_id: { type: string }
+        identity_confidence: { type: number, minimum: 0, maximum: 1 }
+        anonymous: { type: boolean }
+        track_id: { type: string }
+        chainage_m: { type: number }
+
+    Sensor:
+      type: object
+      required: [id, type, lat, lon]
+      properties:
+        id: { type: string, maxLength: 64 }
+        type: { type: string, enum: [cv, rfid, ble, uwb, gnss, weight, xray, das, acoustic, vibration, magnetic, electrical, lidar, thermal, radar, manual, legacy] }
+        name: { type: string, maxLength: 128 }
+        lat: { type: number, minimum: -90, maximum: 90 }
+        lon: { type: number, minimum: -180, maximum: 180 }
+        track_id: { type: string }
+        chainage_m: { type: number }
+        coverage_radius_m: { type: number, minimum: 0 }
+        installed_at: { type: string, format: date-time }
+        health: { type: string, enum: [ok, degraded, offline, unknown] }
+        last_seen: { type: string, format: date-time }

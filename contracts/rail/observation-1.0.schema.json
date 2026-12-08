@@ -1,0 +1,215 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://openegiz.kz/schemas/rail/observation-1.0.json",
+  "title": "Rail observation",
+  "description": "Canonical append-only detection of a railway wagon, normalized from any source. One record per detection. Never mutated after ingest; corrections arrive as new observations.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "event_id",
+    "schema_version",
+    "source",
+    "observed_at",
+    "subject",
+    "location",
+    "provenance"
+  ],
+  "properties": {
+    "event_id": {
+      "type": "string",
+      "format": "uuid",
+      "description": "Producer-generated. Deduplication key is (source.id, source.sequence) when present, otherwise content hash."
+    },
+    "schema_version": {
+      "const": "1.0"
+    },
+    "observed_at": {
+      "type": "string",
+      "format": "date-time",
+      "description": "UTC instant the detection happened, as reported by the source."
+    },
+    "clock_quality": {
+      "type": "string",
+      "enum": ["ptp", "gnss", "ntp", "device", "unknown"],
+      "default": "unknown",
+      "description": "Trust in observed_at. Sources below 'ntp' cannot contribute to speed or direction inference."
+    },
+    "source": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "type"],
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "type": {
+          "type": "string",
+          "enum": [
+            "cv", "rfid", "ble", "uwb", "gnss", "weight", "xray",
+            "das", "acoustic", "vibration", "magnetic", "electrical",
+            "lidar", "thermal", "radar", "manual", "legacy", "sim"
+          ]
+        },
+        "vendor": { "type": "string" },
+        "thing_id": {
+          "type": "string",
+          "pattern": "^org\\.openegiz\\.rail:sensor-[A-Za-z0-9._-]+$"
+        },
+        "reliability": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "Prior probability that a detection from this source is a real wagon presence. Set by configuration, not by the device."
+        },
+        "sequence": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Monotonic per source when the device provides one."
+        },
+        "position": { "$ref": "#/$defs/point" }
+      }
+    },
+    "subject": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "claimed_number": {
+          "type": "string",
+          "pattern": "^[0-9]{7,8}$",
+          "description": "Number as read by the source, before validation."
+        },
+        "check_digit_valid": { "type": "boolean" },
+        "candidates": {
+          "type": "array",
+          "maxItems": 8,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["number", "confidence"],
+            "properties": {
+              "number": { "type": "string", "pattern": "^[0-9]{7}$" },
+              "confidence": { "type": "number", "minimum": 0, "maximum": 1 },
+              "reason": { "type": "string" }
+            }
+          }
+        },
+        "identity_confidence": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "Probability that this observation refers to exactly one identified wagon. Zero for anonymous detections."
+        },
+        "anonymous": {
+          "type": "boolean",
+          "default": false,
+          "description": "True when presence is certain but identity is not; these still constrain position by elimination."
+        }
+      }
+    },
+    "kinematics": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "speed_kmh": { "type": "number", "minimum": 0, "maximum": 400 },
+        "direction": { "type": "string", "enum": ["forward", "reverse", "unknown"] },
+        "axle_count": { "type": "integer", "minimum": 0, "maximum": 400 },
+        "weight_t": { "type": "number", "minimum": 0, "maximum": 500 },
+        "axle_loads_t": {
+          "type": "array",
+          "maxItems": 64,
+          "items": { "type": "number", "minimum": 0, "maximum": 60 }
+        }
+      }
+    },
+    "location": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["accuracy_m"],
+      "properties": {
+        "point": { "$ref": "#/$defs/point" },
+        "track_id": { "type": "string", "maxLength": 64 },
+        "chainage_m": { "type": "number", "description": "Distance along the track from its calibration origin." },
+        "station_code": { "type": "string", "maxLength": 16 },
+        "accuracy_m": { "type": "number", "minimum": 0, "maximum": 100000 },
+        "heading_deg": { "type": "number", "minimum": 0, "exclusiveMaximum": 360 },
+        "zone": {
+          "type": "string",
+          "enum": ["approach", "crossing", "yard", "station", "platform", "in_transit", "unknown"],
+          "default": "unknown"
+        }
+      }
+    },
+    "evidence": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "media": {
+          "type": "array",
+          "maxItems": 16,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["kind", "ref"],
+            "properties": {
+              "kind": { "type": "string", "enum": ["image", "video", "audio", "frame_batch"] },
+              "ref": { "type": "string", "description": "Object-store key, never a URL with credentials." },
+              "captured_at": { "type": "string", "format": "date-time" },
+              "sha256": { "type": "string", "pattern": "^[a-f0-9]{64}$" }
+            }
+          }
+        },
+        "raw_ref": {
+          "type": "string",
+          "description": "Object-store key of the untouched source payload."
+        },
+        "fingerprint": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "vector"],
+          "properties": {
+            "kind": {
+              "type": "string",
+              "enum": ["electrical_impedance", "magnetic", "acoustic", "vibration", "visual_embedding", "luminescent"]
+            },
+            "vector": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 4096,
+              "items": { "type": "number" }
+            },
+            "model": { "type": "string", "description": "Model or calibration identifier that produced the vector." }
+          }
+        },
+        "attributes": {
+          "type": "object",
+          "description": "Source-specific extras kept for research, not interpreted by fusion.",
+          "additionalProperties": true
+        }
+      }
+    },
+    "provenance": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["received_at", "connector_version"],
+      "properties": {
+        "received_at": { "type": "string", "format": "date-time" },
+        "connector_version": { "type": "string", "maxLength": 32 },
+        "correlation_id": { "type": "string", "format": "uuid" },
+        "transport": {
+          "type": "string",
+          "enum": ["mqtt", "http", "file", "db", "manual"]
+        }
+      }
+    }
+  },
+  "$defs": {
+    "point": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["lat", "lon"],
+      "properties": {
+        "lat": { "type": "number", "minimum": -90, "maximum": 90 },
+        "lon": { "type": "number", "minimum": -180, "maximum": 180 },
+        "accuracy_m": { "type": "number", "minimum": 0 }
+      }
+    }
+  }
+}
