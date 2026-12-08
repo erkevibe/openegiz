@@ -337,7 +337,6 @@ components:
         installed_at: { type: string, format: date-time }
         health: { type: string, enum: [ok, degraded, offline, unknown] }
         last_seen: { type: string, format: date-time }
- }
 
   responses:
     Unauthorized:
@@ -412,7 +411,6 @@ components:
         installed_at: { type: string, format: date-time }
         health: { type: string, enum: [ok, degraded, offline, unknown] }
         last_seen: { type: string, format: date-time }
- }
         status: { type: string, enum: [UNKNOWN, OBSERVED, CONFIRMED, STALE, CONFLICT] }
         confidence: { type: number, minimum: 0, maximum: 1 }
         last_seen: { type: string, format: date-time }
@@ -474,7 +472,6 @@ components:
         installed_at: { type: string, format: date-time }
         health: { type: string, enum: [ok, degraded, offline, unknown] }
         last_seen: { type: string, format: date-time }
- }
 
   responses:
     Unauthorized:
@@ -549,7 +546,6 @@ components:
         installed_at: { type: string, format: date-time }
         health: { type: string, enum: [ok, degraded, offline, unknown] }
         last_seen: { type: string, format: date-time }
- }
         status: { type: string, enum: [UNKNOWN, OBSERVED, CONFIRMED, STALE, CONFLICT] }
         confidence: { type: number, minimum: 0, maximum: 1 }
         last_seen: { type: string, format: date-time }
