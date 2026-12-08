@@ -76,6 +76,7 @@ services:
       RAIL_READER_PASSWORD: ${RAIL_READER_PASSWORD:?}
     volumes:
       - ../rail/bootstrap-grafana.sh:/bootstrap-grafana.sh:ro
+      - ../rail/grafana/rail-dashboard.json:/rail-dashboard.json:ro
     entrypoint: ["/bin/sh", "/bootstrap-grafana.sh"]
     restart: "no"
 

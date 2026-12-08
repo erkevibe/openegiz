@@ -66,3 +66,14 @@ case "$status" in
   200|201) echo "rail-grafana: created datasource $uid" ;;
   *) echo "rail-grafana: POST returned $status" >&2; exit 1 ;;
 esac
+
+if [ -f /rail-dashboard.json ]; then
+  body=$(printf '{"dashboard":%s,"overwrite":true,"message":"rail bootstrap"}' "$(cat /rail-dashboard.json)")
+  status=$(printf '%s' "$body" | curl --silent --show-error --output /dev/null --write-out '%{http_code}' \
+    --user "$GRAFANA_USER:$GRAFANA_PASSWORD" \
+    -X POST -H 'Content-Type: application/json' --data-binary @- "$GRAFANA_URL/api/dashboards/db")
+  case "$status" in
+    200) echo "rail-grafana: imported dashboard rail-overview" ;;
+    *) echo "rail-grafana: dashboard POST returned $status" >&2; exit 1 ;;
+  esac
+fi
