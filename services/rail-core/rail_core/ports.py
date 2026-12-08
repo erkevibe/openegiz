@@ -54,6 +54,21 @@ class ObservationStore(Protocol):
     ) -> Sequence[Mapping[str, Any]]:
         """Return raw observation payloads of one wagon observed at or after ``since``."""
 
+    def append_state(
+        self,
+        *,
+        wagon_number: str,
+        valid_from: datetime,
+        status: str,
+        track_id: str | None,
+        chainage_m: float | None,
+        lat: float | None,
+        lon: float | None,
+        confidence: float | None,
+        method: str | None,
+    ) -> None:
+        """Close the open interval of a wagon and append the new state."""
+
 
 class ProjectionPublisher(Protocol):
     """Transport that writes a derived wagon projection to its Twin."""

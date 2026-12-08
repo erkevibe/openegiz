@@ -235,8 +235,38 @@ class ObservationPipeline:
             projection_source=self._projection_source,
         )
         self._publisher.publish(wagon_number, projection)
+        self._record_state(wagon_number, projection, observation.observed_at)
         self._last_publish[wagon_number] = (assessment.status, observation.observed_at)
         return True
+
+    def _record_state(
+        self,
+        wagon_number: str,
+        projection: Mapping[str, Any],
+        at: datetime,
+    ) -> None:
+        """Append the projected state to the movement timeline.
+
+        The timeline is what Grafana reads and what a rebuild compares against.
+        It is written only when the projection is actually published, so it
+        reflects real transitions instead of every suppressed update.
+        """
+        features = projection.get("features", {})
+        position = features.get("position", {}).get("properties", {}).get("value", {}) or {}
+        identity = features.get("identity", {}).get("properties", {}).get("value", {}) or {}
+        status = features.get("status", {}).get("properties", {}).get("value")
+        confidence = features.get("confidence", {}).get("properties", {}).get("value")
+        self._store.append_state(
+            wagon_number=wagon_number,
+            valid_from=at,
+            status=str(status),
+            track_id=position.get("track_id"),
+            chainage_m=position.get("chainage_m"),
+            lat=position.get("lat"),
+            lon=position.get("lon"),
+            confidence=float(confidence) if confidence is not None else None,
+            method=identity.get("method"),
+        )
 
     def _may_publish(
         self,

@@ -38,7 +38,7 @@ BEGIN
     CREATE ROLE rail_core NOLOGIN;
   END IF;
 END $$;
-GRANT rail_ingest, rail_reader TO rail_core;
+GRANT rail_ingest, rail_reader, rail_api TO rail_core;
 SQL
 
 psql -v ON_ERROR_STOP=1 -q -v reader_password="${RAIL_READER_PASSWORD:-}" \

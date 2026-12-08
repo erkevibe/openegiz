@@ -39,6 +39,7 @@ class FakeObservationStore:
     def __init__(self) -> None:
         self.rows: dict[str, tuple[str, Mapping[str, Any]]] = {}
         self.links: list[tuple[str, str, str, float | None]] = []
+        self.states: list[dict[str, Any]] = []
 
     def transaction(self) -> Any:
         return nullcontext()
@@ -79,6 +80,9 @@ class FakeObservationStore:
             if observation_id in linked and _observed_at(payload) >= since
         ]
         return sorted(payloads, key=lambda item: (item["observed_at"], item["event_id"]))
+
+    def append_state(self, **kwargs: Any) -> None:
+        self.states.append(kwargs)
 
     def linked_wagons(self, observation_id: str) -> list[str]:
         return [

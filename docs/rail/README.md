@@ -51,16 +51,20 @@ make smoke
 make example-mine
 ```
 
-Слой rail поднимается оверлеем поверх той же Compose-сборки:
+Слой rail поднимается теми же Make-целями, что и платформа, но с оверлеем:
 
 ```bash
 # в deploy/compose/.env должны быть RAIL_DB_PASSWORD, RAIL_READER_PASSWORD,
-# RAIL_INGEST_PASSWORD, RAIL_API_PASSWORD (RAIL_DB_PORT=5434, RAIL_SEED=1)
-docker compose -f deploy/compose/docker-compose.yml \
-               -f deploy/rail/docker-compose.rail.yml up -d
+# RAIL_INGEST_PASSWORD, RAIL_API_PASSWORD, RAIL_CORE_PASSWORD
+# (RAIL_DB_PORT=5434, RAIL_SEED=1)
+make rail-up      # платформа + PostGIS, rail-core, политика и дашборд
+make rail-smoke   # симулятор -> приём -> PostGIS -> Ditto
+make rail-down
 ```
 
-Оверлей добавляет PostGIS, одноразовую миграцию схемы, политику `rail:basic_policy`, сервис `rail-core` и read-only datasource `openegiz-rail` в Grafana. Datasource создаётся через API Grafana, потому что её каталог provisioning смонтирован только на чтение и файл из оверлея туда не добавить. TimescaleDB платформы не трогается.
+Важно: сервисы rail принадлежат тому же Compose-проекту, поэтому `make up` или `make smoke` без оверлея считают их сиротами и удаляют. После них нужен повторный `make rail-up`; именно поэтому добавлены отдельные цели.
+
+Оверлей добавляет PostGIS, одноразовую миграцию схемы, политику `rail:basic_policy`, сервис `rail-core`, read-only datasource `openegiz-rail` и дашборд `rail-overview`. Datasource и дашборд создаются через API Grafana, потому что её каталог provisioning смонтирован только на чтение. TimescaleDB платформы не трогается.
 
 Особенности этой машины: `5432` занят локальным PostgreSQL, поэтому `TIMESCALEDB_PORT=5433`; в WSL нужен `DOCKER_CONFIG` на конфиг без `credsStore` (иначе `docker-credential-desktop.exe: exec format error`), а `make` ставится без sudo через `apt-get download make` + `dpkg -x`.
 

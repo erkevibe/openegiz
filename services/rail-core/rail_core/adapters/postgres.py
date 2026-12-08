@@ -69,6 +69,22 @@ INSERT INTO rail.observation_link (
 ON CONFLICT (observation_id, wagon_number) DO NOTHING
 """
 
+_CLOSE_WAGON_STATE = """
+UPDATE rail.wagon_state_history
+   SET valid_to = %s
+ WHERE wagon_number = %s AND valid_to IS NULL
+"""
+
+_INSERT_WAGON_STATE = """
+INSERT INTO rail.wagon_state_history (
+    wagon_number, valid_from, status, track_id, chainage_m, point,
+    confidence, method
+) VALUES (
+    %s, %s, %s, %s, %s, %s::geography, %s, %s
+)
+ON CONFLICT (wagon_number, valid_from) DO NOTHING
+"""
+
 _SELECT_WAGON_OBSERVATIONS = """
 SELECT o.event_id, o.observed_at, o.received_at, o.source_id, o.source_type,
        o.source_thing_id, o.reliability, o.clock_quality, o.claimed_number,
@@ -237,6 +253,45 @@ class PostgresObservationStore:
             )
             rows = cursor.fetchall()
         return [_payload_from_row(row) for row in rows]
+
+    def append_state(
+        self,
+        *,
+        wagon_number: str,
+        valid_from: datetime,
+        status: str,
+        track_id: str | None,
+        chainage_m: float | None,
+        lat: float | None,
+        lon: float | None,
+        confidence: float | None,
+        method: str | None,
+    ) -> None:
+        """Close the open interval of a wagon and append the new state.
+
+        Both statements run in one transaction so the timeline never holds two
+        open intervals for the same wagon, which the schema forbids.
+        """
+        _require_psycopg()
+        point = None
+        if lat is not None and lon is not None:
+            point = f"SRID=4326;POINT({lon} {lat})"
+        with self._connection.transaction():
+            with self._connection.cursor() as cursor:
+                cursor.execute(_CLOSE_WAGON_STATE, (valid_from, wagon_number))
+                cursor.execute(
+                    _INSERT_WAGON_STATE,
+                    (
+                        wagon_number,
+                        valid_from,
+                        status,
+                        track_id,
+                        chainage_m,
+                        point,
+                        confidence,
+                        method,
+                    ),
+                )
 
 
 def _location_extra(attributes: Any) -> Mapping[str, Any]:

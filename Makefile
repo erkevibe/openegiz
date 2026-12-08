@@ -1,4 +1,4 @@
-.PHONY: up up-prod down ps logs smoke e2e-ui test-extended-api clean example-mine example-mine-stop example-opcua example-opcua-stop verify-opcua-gateway install upgrade uninstall status endpoints upload-build generate-data copy-build unity-demo check-secrets helm-smoke lint
+.PHONY: up up-prod down ps logs smoke e2e-ui test-extended-api clean example-mine example-mine-stop example-opcua example-opcua-stop verify-opcua-gateway install upgrade uninstall status endpoints upload-build generate-data copy-build unity-demo check-secrets helm-smoke lint rail-up rail-smoke rail-down
 
 # ---------------------------------------------------------------------------
 # Docker Compose deployment (local development, production, and CI): deploy/compose/
@@ -48,6 +48,28 @@ up:
 	  echo "ERROR: the init job (policy + Ditto connections) failed:"; $(COMPOSE_DEV) logs init; exit 1; }
 	@bash scripts/compose-wait-ready.sh
 	@bash scripts/compose-urls.sh
+
+# ---------------------------------------------------------------------------
+# Rail layer (deploy/rail/). The rail services belong to the same Compose
+# project, so the base file alone treats them as orphans and removes them.
+# Always pass both files together, which is what these targets do.
+# ---------------------------------------------------------------------------
+RAIL_COMPOSE := docker compose -f deploy/compose/docker-compose.yml -f deploy/rail/docker-compose.rail.yml
+
+## Start the Dev Profile together with the rail layer (PostGIS, rail-core, Grafana objects)
+rail-up:
+	@bash scripts/compose-env.sh
+	$(RAIL_COMPOSE) up -d --build --remove-orphans
+	@bash scripts/compose-urls.sh
+
+## Stop the rail layer, keeping its volume
+rail-down:
+	$(RAIL_COMPOSE) stop rail-core rail-grafana rail-postgis
+
+## End-to-end rail check: simulator -> ingest -> PostGIS -> Ditto
+rail-smoke:
+	@bash scripts/rail-smoke.sh
+
 
 ## Start the Production Profile with Caddy HTTPS, MQTT auth, and internal-only storage/API
 up-prod:
