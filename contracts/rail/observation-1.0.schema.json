@@ -74,7 +74,7 @@
         "claimed_number": {
           "type": "string",
           "pattern": "^[0-9]{7,8}$",
-          "description": "Number as read by the source, before validation."
+          "description": "Number as read by the source, before validation. The stencilled number is eight digits including the control digit; a seven-digit claim is a stem whose control digit was not read."
         },
         "check_digit_valid": { "type": "boolean" },
         "candidates": {
@@ -85,7 +85,11 @@
             "additionalProperties": false,
             "required": ["number", "confidence"],
             "properties": {
-              "number": { "type": "string", "pattern": "^[0-9]{7}$" },
+              "number": {
+                "type": "string",
+                "pattern": "^[0-9]{7,8}$",
+                "description": "Seven-digit stem or eight-digit wagon number including the OSJD control digit. Consumers normalize a validated eight-digit claim to its stem; the Twin identity is the full eight-digit number."
+              },
               "confidence": { "type": "number", "minimum": 0, "maximum": 1 },
               "reason": { "type": "string" }
             }

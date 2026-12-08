@@ -14,7 +14,7 @@ Rail objects live under `org.openegiz.rail:` in the Twin ID's namespace position
 
 | Object | Twin ID | Stable key |
 |---|---|---|
-| Wagon | `org.openegiz.rail:wagon-<number>` | 7-digit wagon number, leading zeros preserved |
+| Wagon | `org.openegiz.rail:wagon-<number>` | Eight-digit wagon number including the OSJD control digit, leading zeros preserved |
 | Sensor | `org.openegiz.rail:sensor-<source_id>` | deployment-assigned source ID, never a hostname |
 | Track | `org.openegiz.rail:track-<network_code>` | network code from the topology import |
 | Station | `org.openegiz.rail:station-<code>` | official station code |
@@ -23,7 +23,7 @@ The wagon number is the identity anchor because it is the only identifier every 
 
 ### Number validity
 
-A wagon number is 7 digits plus a check digit computed by the OSJD method. Ingestion validates the check digit before it treats a claim as a number:
+A wagon number is eight digits: a seven-digit body plus a control digit computed by the OSJD method. The eight-digit number, not the seven-digit stem, is the identity, because it is what is stencilled on the wagon and what КТЖ systems exchange. Ingestion validates the control digit before it treats a claim as a number:
 
 - invalid check digit → the claim is kept as `claimed_number` in the evidence, never in the ID;
 - a number outside the assigned ranges is flagged but not rejected, because the range tables change;

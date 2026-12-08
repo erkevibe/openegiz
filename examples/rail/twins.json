@@ -1,9 +1,9 @@
 {
-  "org.openegiz.rail:wagon-4455667": {
+  "org.openegiz.rail:wagon-44556678": {
     "policyId": "rail:basic_policy",
     "attributes": {
       "name": "Gondola 4455667",
-      "wagon_number": "4455667",
+      "wagon_number": "44556678",
       "_isType": false,
       "wagon_type": "gondola",
       "operator": "KTZ-Freight",
@@ -65,11 +65,11 @@
       }
     }
   },
-  "org.openegiz.rail:wagon-7788991": {
+  "org.openegiz.rail:wagon-77889913": {
     "policyId": "rail:basic_policy",
     "attributes": {
       "name": "Hopper 7788991",
-      "wagon_number": "7788991",
+      "wagon_number": "77889913",
       "_isType": false,
       "wagon_type": "hopper",
       "operator": "KazTransRail",
@@ -85,7 +85,7 @@
       "position": {
         "properties": {
           "value": {
-            "lat": 43.2050,
+            "lat": 43.205,
             "lon": 76.9071,
             "track_id": "KZ-ALM-T102",
             "chainage_m": 850.0,
@@ -136,11 +136,11 @@
       }
     }
   },
-  "org.openegiz.rail:wagon-1230001": {
+  "org.openegiz.rail:wagon-12300018": {
     "policyId": "rail:basic_policy",
     "attributes": {
       "name": "Tank 1230001",
-      "wagon_number": "1230001",
+      "wagon_number": "12300018",
       "_isType": false,
       "wagon_type": "tank",
       "operator": "TransAsia Logistics",
@@ -157,7 +157,7 @@
         "properties": {
           "value": {
             "lat": 43.2115,
-            "lon": 76.9170,
+            "lon": 76.917,
             "track_id": "KZ-ALM-T104",
             "chainage_m": 1900.0,
             "accuracy_m": 8.0,

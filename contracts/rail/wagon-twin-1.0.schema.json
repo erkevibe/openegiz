@@ -19,7 +19,11 @@
         "_isType": { "const": false },
         "_parents": { "type": "string" },
         "name": { "type": "string", "maxLength": 128 },
-        "wagon_number": { "type": "string", "pattern": "^[0-9]{7}$" },
+        "wagon_number": {
+          "type": "string",
+          "pattern": "^[0-9]{8}$",
+          "description": "Eight-digit wagon number including the OSJD control digit. Always validated before a Twin is created."
+        },
         "wagon_type": { "type": "string", "maxLength": 32 },
         "operator": { "type": "string", "maxLength": 128 },
         "polygon": { "type": "string", "maxLength": 32 },

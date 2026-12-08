@@ -47,10 +47,10 @@ channels:
       never observations. Feature names must match the wagon-twin schema.
     parameters:
       wagonId:
-        description: Wagon Twin ID without the namespace, for example wagon-1234567.
+        description: Wagon Twin ID without the namespace, for example wagon-12345674.
         schema:
           type: string
-          pattern: '^wagon-[0-9]{7}$'
+          pattern: '^wagon-[0-9]{8}$'
     publish:
       operationId: publishWagonProjection
       summary: rail-core writes the derived state.
@@ -98,10 +98,10 @@ components:
               reliability: 0.93
               thing_id: org.openegiz.rail:sensor-cam-sortyard-07
             subject:
-              claimed_number: '1234567'
+              claimed_number: '12345674'
               check_digit_valid: true
               candidates:
-                - number: '1234567'
+                - number: '12345674'
                   confidence: 0.71
               identity_confidence: 0.71
             kinematics:
