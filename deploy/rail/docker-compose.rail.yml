@@ -61,6 +61,24 @@ services:
     entrypoint: ["/bin/sh", "/bootstrap-policy.sh"]
     restart: "no"
 
+  rail-grafana:
+    image: curlimages/curl:8.23.0
+    depends_on:
+      grafana:
+        condition: service_started
+      rail-migrate:
+        condition: service_completed_successfully
+    environment:
+      GRAFANA_URL: http://grafana:3000
+      GRAFANA_USER: admin
+      GRAFANA_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?}
+      RAIL_POSTGIS_HOST: rail-postgis
+      RAIL_READER_PASSWORD: ${RAIL_READER_PASSWORD:?}
+    volumes:
+      - ./bootstrap-grafana.sh:/bootstrap-grafana.sh:ro
+    entrypoint: ["/bin/sh", "/bootstrap-grafana.sh"]
+    restart: "no"
+
   rail-core:
     build: ../../services/rail-core
     image: openegiz/rail-core:local
@@ -81,10 +99,6 @@ services:
       RAIL_MQTT_PORT: "1883"
       RAIL_EXTENDED_API: http://extended-api:8080
       RAIL_LOG_LEVEL: ${RAIL_LOG_LEVEL:-INFO}
-
-  grafana:
-    volumes:
-      - ./grafana/rail-datasource.yaml:/etc/grafana/provisioning/datasources/rail.yaml:ro
 
 volumes:
   rail-postgis-data:
