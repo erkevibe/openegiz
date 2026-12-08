@@ -1,0 +1,127 @@
+{
+  "type": "FeatureCollection",
+  "name": "Almaty rail fixture",
+  "features": [
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [76.9000, 43.2000],
+          [76.9050, 43.2030]
+        ]
+      },
+      "properties": {
+        "kind": "track",
+        "track_id": "KZ-ALM-T101",
+        "name": "ALM-A station lead",
+        "length_m": 525.1,
+        "line_id": "KZ-ALM-L1",
+        "from_node": "ST-ALM-A",
+        "to_node": "N-ALM-01"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [76.9050, 43.2030],
+          [76.9090, 43.2070]
+        ]
+      },
+      "properties": {
+        "kind": "track",
+        "track_id": "KZ-ALM-T102",
+        "name": "ALM-A to ALM-B main",
+        "length_m": 550.4,
+        "line_id": "KZ-ALM-L1",
+        "from_node": "N-ALM-01",
+        "to_node": "N-ALM-02"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [76.9090, 43.2070],
+          [76.9140, 43.2100]
+        ]
+      },
+      "properties": {
+        "kind": "track",
+        "track_id": "KZ-ALM-T103",
+        "name": "ALM-B station lead",
+        "length_m": 525.1,
+        "line_id": "KZ-ALM-L1",
+        "from_node": "N-ALM-02",
+        "to_node": "ST-ALM-B"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [76.9140, 43.2100],
+          [76.9180, 43.2120]
+        ]
+      },
+      "properties": {
+        "kind": "track",
+        "track_id": "KZ-ALM-T104",
+        "name": "ALM-B yard lead",
+        "length_m": 393.4,
+        "line_id": "KZ-ALM-L1",
+        "from_node": "ST-ALM-B",
+        "to_node": "YD-ALM-01"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [76.9000, 43.2000]
+      },
+      "properties": {
+        "kind": "station",
+        "code": "ST-ALM-A",
+        "name": "Almaty A",
+        "track_id": "KZ-ALM-T101",
+        "chainage_m": 0.0,
+        "zone": "station"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [76.9140, 43.2100]
+      },
+      "properties": {
+        "kind": "station",
+        "code": "ST-ALM-B",
+        "name": "Almaty B",
+        "track_id": "KZ-ALM-T103",
+        "chainage_m": 1600.7,
+        "zone": "station"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [76.9180, 43.2120]
+      },
+      "properties": {
+        "kind": "yard",
+        "code": "YD-ALM-01",
+        "name": "Almaty yard 1",
+        "track_id": "KZ-ALM-T104",
+        "chainage_m": 1994.1,
+        "zone": "yard"
+      }
+    }
+  ]
+}

@@ -1,0 +1,205 @@
+{
+  "org.openegiz.rail:wagon-4455667": {
+    "policyId": "rail:basic_policy",
+    "attributes": {
+      "name": "Gondola 4455667",
+      "wagon_number": "4455667",
+      "_isType": false,
+      "wagon_type": "gondola",
+      "operator": "KTZ-Freight",
+      "projection_version": 12,
+      "projection_source": "rail-core/sim-1"
+    },
+    "features": {
+      "status": {
+        "properties": {
+          "value": "CONFIRMED"
+        }
+      },
+      "position": {
+        "properties": {
+          "value": {
+            "lat": 43.2003,
+            "lon": 76.9009,
+            "track_id": "KZ-ALM-T101",
+            "chainage_m": 70.0,
+            "accuracy_m": 4.2,
+            "direction": "forward",
+            "speed_kmh": 0.0,
+            "station_code": "ST-ALM-A"
+          },
+          "unit": "wgs84"
+        }
+      },
+      "identity": {
+        "properties": {
+          "value": {
+            "confidence": 0.995,
+            "method": "rfid"
+          }
+        }
+      },
+      "last_seen": {
+        "properties": {
+          "value": "2026-12-09T08:01:12.480Z",
+          "source_type": "rfid",
+          "source_id": "rfid-alm-a-01"
+        }
+      },
+      "confidence": {
+        "properties": {
+          "value": 0.95,
+          "unit": "probability",
+          "factors": {
+            "source_reliability": 0.99,
+            "identity_confidence": 0.995,
+            "recency_s": 18
+          }
+        }
+      },
+      "conflicts": {
+        "properties": {
+          "value": 0,
+          "open": []
+        }
+      }
+    }
+  },
+  "org.openegiz.rail:wagon-7788991": {
+    "policyId": "rail:basic_policy",
+    "attributes": {
+      "name": "Hopper 7788991",
+      "wagon_number": "7788991",
+      "_isType": false,
+      "wagon_type": "hopper",
+      "operator": "KazTransRail",
+      "projection_version": 7,
+      "projection_source": "rail-core/sim-1"
+    },
+    "features": {
+      "status": {
+        "properties": {
+          "value": "OBSERVED"
+        }
+      },
+      "position": {
+        "properties": {
+          "value": {
+            "lat": 43.2050,
+            "lon": 76.9071,
+            "track_id": "KZ-ALM-T102",
+            "chainage_m": 850.0,
+            "accuracy_m": 6.5,
+            "direction": "reverse",
+            "speed_kmh": 27.5
+          },
+          "unit": "wgs84"
+        }
+      },
+      "identity": {
+        "properties": {
+          "value": {
+            "confidence": 0.91,
+            "method": "number_ocr"
+          }
+        }
+      },
+      "last_seen": {
+        "properties": {
+          "value": "2026-12-09T08:02:31.905Z",
+          "source_type": "cv",
+          "source_id": "cam-alm-a-01"
+        }
+      },
+      "confidence": {
+        "properties": {
+          "value": 0.78,
+          "unit": "probability",
+          "factors": {
+            "source_reliability": 0.93,
+            "identity_confidence": 0.91,
+            "recency_s": 42
+          }
+        }
+      },
+      "conflicts": {
+        "properties": {
+          "value": 1,
+          "open": [
+            {
+              "source_id": "cam-alm-a-01",
+              "claim": "7788991",
+              "observed_at": "2026-12-09T08:02:31.905Z"
+            }
+          ]
+        }
+      }
+    }
+  },
+  "org.openegiz.rail:wagon-1230001": {
+    "policyId": "rail:basic_policy",
+    "attributes": {
+      "name": "Tank 1230001",
+      "wagon_number": "1230001",
+      "_isType": false,
+      "wagon_type": "tank",
+      "operator": "TransAsia Logistics",
+      "projection_version": 3,
+      "projection_source": "rail-core/sim-1"
+    },
+    "features": {
+      "status": {
+        "properties": {
+          "value": "STALE"
+        }
+      },
+      "position": {
+        "properties": {
+          "value": {
+            "lat": 43.2115,
+            "lon": 76.9170,
+            "track_id": "KZ-ALM-T104",
+            "chainage_m": 1900.0,
+            "accuracy_m": 8.0,
+            "direction": "forward",
+            "speed_kmh": 0.0
+          },
+          "unit": "wgs84"
+        }
+      },
+      "identity": {
+        "properties": {
+          "value": {
+            "confidence": 0.74,
+            "method": "elimination",
+            "conflicting_sources": []
+          }
+        }
+      },
+      "last_seen": {
+        "properties": {
+          "value": "2026-12-09T06:41:03.120Z",
+          "source_type": "weight",
+          "source_id": "scale-yard-01"
+        }
+      },
+      "confidence": {
+        "properties": {
+          "value": 0.41,
+          "unit": "probability",
+          "factors": {
+            "source_reliability": 0.88,
+            "identity_confidence": 0.74,
+            "recency_s": 4912
+          }
+        }
+      },
+      "conflicts": {
+        "properties": {
+          "value": 0,
+          "open": []
+        }
+      }
+    }
+  }
+}
