@@ -51,6 +51,17 @@ make smoke
 make example-mine
 ```
 
+Слой rail поднимается оверлеем поверх той же Compose-сборки:
+
+```bash
+# в deploy/compose/.env должны быть RAIL_DB_PASSWORD, RAIL_READER_PASSWORD,
+# RAIL_INGEST_PASSWORD, RAIL_API_PASSWORD (RAIL_DB_PORT=5434, RAIL_SEED=1)
+docker compose -f deploy/compose/docker-compose.yml \
+               -f deploy/rail/docker-compose.rail.yml up -d
+```
+
+Оверлей добавляет PostGIS, одноразовую миграцию схемы и read-only datasource `openegiz-rail` в Grafana. TimescaleDB платформы не трогается.
+
 Особенности этой машины: `5432` занят локальным PostgreSQL, поэтому `TIMESCALEDB_PORT=5433`; в WSL нужен `DOCKER_CONFIG` на конфиг без `credsStore` (иначе `docker-credential-desktop.exe: exec format error`), а `make` ставится без sudo через `apt-get download make` + `dpkg -x`.
 
 ## Вехи
