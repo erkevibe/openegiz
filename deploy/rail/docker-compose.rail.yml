@@ -39,12 +39,48 @@ services:
       RAIL_READER_PASSWORD: ${RAIL_READER_PASSWORD:-}
       RAIL_INGEST_PASSWORD: ${RAIL_INGEST_PASSWORD:-}
       RAIL_API_PASSWORD: ${RAIL_API_PASSWORD:-}
+      RAIL_CORE_PASSWORD: ${RAIL_CORE_PASSWORD:-}
       RAIL_SEED: ${RAIL_SEED:-1}
     volumes:
       - ../../services/rail-geo/sql:/sql:ro
       - ./migrate.sh:/migrate.sh:ro
     entrypoint: ["/bin/sh", "/migrate.sh"]
     restart: "no"
+
+  rail-bootstrap:
+    image: curlimages/curl:8.23.0
+    depends_on:
+      ditto-nginx:
+        condition: service_healthy
+    environment:
+      DITTO_URL: http://ditto-nginx:8080
+      DITTO_USER: ditto
+      DITTO_PASSWORD: ${DITTO_PASSWORD:?}
+    volumes:
+      - ./bootstrap-policy.sh:/bootstrap-policy.sh:ro
+    entrypoint: ["/bin/sh", "/bootstrap-policy.sh"]
+    restart: "no"
+
+  rail-core:
+    build: ../../services/rail-core
+    image: openegiz/rail-core:local
+    restart: unless-stopped
+    depends_on:
+      rail-postgis:
+        condition: service_healthy
+      mosquitto:
+        condition: service_healthy
+      rail-bootstrap:
+        condition: service_completed_successfully
+    environment:
+      RAIL_PGHOST: rail-postgis
+      RAIL_PGDATABASE: rail
+      RAIL_PGUSER: rail_core
+      RAIL_PGPASSWORD: ${RAIL_CORE_PASSWORD:?set RAIL_CORE_PASSWORD in deploy/compose/.env}
+      RAIL_MQTT_HOST: mosquitto
+      RAIL_MQTT_PORT: "1883"
+      RAIL_EXTENDED_API: http://extended-api:8080
+      RAIL_LOG_LEVEL: ${RAIL_LOG_LEVEL:-INFO}
 
   grafana:
     volumes:

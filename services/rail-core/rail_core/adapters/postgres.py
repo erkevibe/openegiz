@@ -144,6 +144,18 @@ class PostgresObservationStore:
         """Open a psycopg transaction; commit on clean exit, roll back otherwise."""
         return self._connection.transaction()
 
+    def connection_commit(self) -> None:
+        """Commit work performed outside ``transaction`` (used by the service loop)."""
+        self._connection.commit()
+
+    def connection_rollback(self) -> None:
+        """Roll back a failed unit of work."""
+        self._connection.rollback()
+
+    def connection_close(self) -> None:
+        """Close the connection on shutdown."""
+        self._connection.close()
+
     def record(
         self,
         observation: Observation,

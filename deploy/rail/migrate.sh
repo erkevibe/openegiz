@@ -29,12 +29,26 @@ if [ "${RAIL_SEED:-0}" = "1" ]; then
 fi
 
 # Roles are created as NOLOGIN groups. Deployment decides who may log in.
+# rail_core is the ingestion service identity: it appends evidence and reads the
+# window it needs, so it is a member of both the ingest and the reader groups.
+psql -v ON_ERROR_STOP=1 -q <<'SQL'
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'rail_core') THEN
+    CREATE ROLE rail_core NOLOGIN;
+  END IF;
+END $$;
+GRANT rail_ingest, rail_reader TO rail_core;
+SQL
+
 psql -v ON_ERROR_STOP=1 -q -v reader_password="${RAIL_READER_PASSWORD:-}" \
   -v ingest_password="${RAIL_INGEST_PASSWORD:-}" \
-  -v api_password="${RAIL_API_PASSWORD:-}" <<'SQL'
+  -v api_password="${RAIL_API_PASSWORD:-}" \
+  -v core_password="${RAIL_CORE_PASSWORD:-}" <<'SQL'
 ALTER ROLE rail_reader LOGIN PASSWORD :'reader_password';
 ALTER ROLE rail_ingest LOGIN PASSWORD :'ingest_password';
 ALTER ROLE rail_api LOGIN PASSWORD :'api_password';
+ALTER ROLE rail_core LOGIN PASSWORD :'core_password';
 SQL
 
 echo "rail-migrate: done"
